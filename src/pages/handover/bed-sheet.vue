@@ -1,0 +1,742 @@
+<template>
+  <view class="sheet-page">
+    <!-- 顶部栏：日期 + 6班次切换 -->
+    <view class="top-card">
+      <view class="top-row">
+        <picker mode="date" :value="dateStr" @change="onDateChange">
+          <view class="date-pill">📅 {{ dateStr }} ▾</view>
+        </picker>
+        <view class="ward-tag">{{ wardName }}</view>
+      </view>
+
+      <scroll-view scroll-x class="shift-scroll" :show-scrollbar="false">
+        <view class="shift-bar">
+          <view
+            v-for="s in shiftOptions"
+            :key="s.code"
+            class="shift-chip"
+            :class="{ active: shiftCode === s.code }"
+            @tap="switchShift(s.code)"
+          >
+            {{ s.label }}
+          </view>
+        </view>
+      </scroll-view>
+
+      <!-- 排班交接人联动 -->
+      <view class="roster-row" v-if="sheet && sheet.roster">
+        <text class="r-item">交班：{{ rosterNames(sheet.roster.currentDuty) }}</text>
+        <text class="r-sep">→</text>
+        <text class="r-item">接班：{{ rosterNames(sheet.roster.nextDuty) }}</text>
+      </view>
+    </view>
+
+    <!-- 全病区速览 -->
+    <view class="sum-card" v-if="sheet && sheet.summary">
+      <view class="sum-flow">
+        <text class="s-tag">在院 {{ sheet.summary.totalPatients }} 人</text>
+        <text class="s-tag red">未完待办 {{ sheet.summary.pendingTodoCount }} 项</text>
+        <text class="s-tag blue" v-if="sheet.summary.newBeds.length">New: {{ sheet.summary.newBeds.join('、') }}</text>
+        <text class="s-tag purple" v-if="sheet.summary.level1Beds.length">I级: {{ sheet.summary.level1Beds.join('、') }}</text>
+        <text class="s-tag teal" v-if="sheet.summary.ioBeds.length">出入量: {{ sheet.summary.ioBeds.join('、') }}</text>
+      </view>
+      <view class="sp-link" @tap="goSpecial">联动图5《每日特殊事项簿》 ›</view>
+    </view>
+
+    <!-- 责任组过滤 + 仅看红字 -->
+    <view class="filter-bar">
+      <scroll-view scroll-x class="group-scroll" :show-scrollbar="false">
+        <view class="group-tabs">
+          <view class="g-tab" :class="{ active: !selectedGroupId }" @tap="selectGroup(null)">全部</view>
+          <view
+            v-for="g in dutyGroups"
+            :key="g.id"
+            class="g-tab"
+            :class="{ active: selectedGroupId === g.id }"
+            @tap="selectGroup(g.id)"
+          >
+            {{ g.groupName }}({{ g.bedRangeDesc }})
+          </view>
+        </view>
+      </scroll-view>
+      <view class="hl-btn" :class="{ on: onlyHighlight }" @tap="onlyHighlight = !onlyHighlight">
+        {{ onlyHighlight ? '● 仅红字/待办' : '○ 仅红字/待办' }}
+      </view>
+    </view>
+
+    <!-- 逐床活页卡片 -->
+    <view class="bed-list" v-if="filteredBeds.length > 0">
+      <view
+        v-for="b in filteredBeds"
+        :key="b.patientId"
+        class="bed-card"
+        :class="{ star: b.hasStar, warn: !b.hasStar && b.hasRedHighlight }"
+      >
+        <view class="card-head">
+          <view class="head-left">
+            <text v-if="b.hasStar" class="star-icon">★</text>
+            <text class="bed-no">{{ b.bedNo }}</text>
+            <text class="p-name">{{ b.patientName }}</text>
+            <text v-if="b.isNew" class="new-badge">New</text>
+          </view>
+          <text class="diag-text">{{ b.diagnosis || '暂无诊断' }}</text>
+        </view>
+
+        <!-- 黑字底稿层 -->
+        <view class="base-section">
+          <text v-for="(t, i) in b.autoBaseTags" :key="'ab-' + i" class="base-chip">{{ t }}</text>
+          <text v-for="n in b.baseNotes" :key="'bn-' + n.id" class="base-chip manual">{{ n.content }}</text>
+          <text v-if="b.autoBaseTags.length === 0 && b.baseNotes.length === 0" class="muted">常规护理</text>
+        </view>
+
+        <!-- 红字重点 & 待办层 -->
+        <view class="red-section" v-if="b.autoRedAlerts.length || b.redNotes.length || b.todos.length">
+          <view class="alert-row" v-if="b.autoRedAlerts.length">
+            <text v-for="(a, i) in b.autoRedAlerts" :key="'al-' + i" class="alert-chip">{{ a }}</text>
+          </view>
+
+          <view v-for="n in b.redNotes" :key="'rn-' + n.id" class="red-line">
+            <text class="star-tap" :class="{ on: n.isStar }" @tap="handleToggleStar(n.id)">★</text>
+            <text class="red-txt">{{ n.content }}</text>
+            <text class="del-tap" @tap="handleDelete(n.id)">×</text>
+          </view>
+
+          <view
+            v-for="t in b.todos"
+            :key="'td-' + t.id"
+            class="todo-line"
+            :class="{ done: t.status === 'DONE' }"
+            @tap="handleToggleDone(t.id)"
+          >
+            <text class="chk">{{ t.status === 'DONE' ? '☑' : '☐' }}</text>
+            <text class="todo-tag">待办</text>
+            <text class="todo-txt">{{ t.content }}</text>
+            <text class="done-by" v-if="t.status === 'DONE'">{{ t.doneByName }}</text>
+          </view>
+        </view>
+
+        <!-- 快捷操作 -->
+        <view class="card-foot">
+          <view class="f-btn red" @tap="openAdd(b, 'RED')">+ 记红字</view>
+          <view class="f-btn orange" @tap="openAdd(b, 'TODO')">+ 加待办</view>
+          <view class="f-btn gray" @tap="openAdd(b, 'BASE')">+ 底稿</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="empty-box" v-else>
+      <text class="empty-txt">当前筛选条件下暂无在院病床记录</text>
+    </view>
+
+    <!-- 快捷录入弹窗 -->
+    <view class="mask" v-if="showAddModal" @tap="showAddModal = false">
+      <view class="modal-panel" @tap.stop>
+        <view class="m-head">
+          <text class="m-title">{{ addTarget.bedNo }} {{ addTarget.patientName }} · 记一条</text>
+          <text class="m-close" @tap="showAddModal = false">✕</text>
+        </view>
+
+        <view class="type-row">
+          <view class="t-btn" :class="{ active: addForm.noteType === 'RED' }" @tap="addForm.noteType = 'RED'">红字重点</view>
+          <view class="t-btn" :class="{ active: addForm.noteType === 'TODO' }" @tap="addForm.noteType = 'TODO'">跨班待办</view>
+          <view class="t-btn" :class="{ active: addForm.noteType === 'BASE' }" @tap="addForm.noteType = 'BASE'">黑字底稿</view>
+        </view>
+
+        <view class="quick-wrap">
+          <text
+            v-for="tag in activeQuickTags"
+            :key="tag"
+            class="q-tag"
+            @tap="appendTag(tag)"
+          >+ {{ tag }}</text>
+        </view>
+
+        <textarea
+          class="note-input"
+          v-model="addForm.content"
+          placeholder="点击上方快捷词，或手工输入交班速记..."
+          maxlength="300"
+        />
+
+        <view class="star-row" v-if="addForm.noteType !== 'BASE'" @tap="addForm.isStar = addForm.isStar ? 0 : 1">
+          <text>{{ addForm.isStar ? '★ 已标为重点关注床位' : '☆ 标为重点关注床位（可选）' }}</text>
+        </view>
+
+        <view class="m-actions">
+          <button class="btn-cancel" @tap="showAddModal = false">取消</button>
+          <button class="btn-ok" :loading="submitting" @tap="submitAdd">保存</button>
+        </view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup>
+import { ref, reactive, computed } from 'vue'
+import { onLoad, onShow, onPullDownRefresh } from '@dcloudio/uni-app'
+import { useUserStore } from '../../stores/user'
+import {
+  getBedHandoverSheetApi,
+  addBedHandoverNoteApi,
+  toggleBedHandoverDoneApi,
+  toggleBedHandoverStarApi,
+  deleteBedHandoverNoteApi
+} from '../../api/handover'
+
+const userStore = useUserStore()
+
+const shiftOptions = [
+  { code: 'DAY_7', label: '日七班' },
+  { code: 'NIGHT', label: '夜班' },
+  { code: 'DAY', label: '日班' },
+  { code: 'SPLIT', label: '两头班' },
+  { code: 'MORNING', label: '早班' },
+  { code: 'ELEVEN_7', label: '十一七' }
+]
+
+function todayStr() {
+  const d = new Date()
+  const p = (n) => (n < 10 ? '0' + n : '' + n)
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+const wardId = ref(userStore.userInfo?.wardId || 36)
+const wardName = ref(userStore.userInfo?.wardName || '7#19B消化内科三病区')
+const dateStr = ref(todayStr())
+const shiftCode = ref('NIGHT')
+const selectedGroupId = ref(null)
+const onlyHighlight = ref(false)
+const sheet = ref(null)
+
+const dutyGroups = computed(() => sheet.value?.dutyGroups || [])
+const filteredBeds = computed(() => {
+  const list = sheet.value?.beds || []
+  return onlyHighlight.value ? list.filter((b) => b.hasRedHighlight) : list
+})
+
+const rosterNames = (arr) => {
+  if (!arr || arr.length === 0) return '未排班'
+  return arr.map((n) => n.realName).join('、')
+}
+
+async function loadSheet() {
+  if (!wardId.value) return
+  try {
+    sheet.value = await getBedHandoverSheetApi(
+      wardId.value,
+      dateStr.value,
+      shiftCode.value,
+      selectedGroupId.value
+    )
+  } finally {
+    uni.stopPullDownRefresh()
+  }
+}
+
+function onDateChange(e) {
+  dateStr.value = e.detail.value
+  loadSheet()
+}
+
+function switchShift(code) {
+  shiftCode.value = code
+  loadSheet()
+}
+
+function selectGroup(gid) {
+  selectedGroupId.value = gid
+  loadSheet()
+}
+
+function goSpecial() {
+  uni.navigateTo({ url: `/pages/handover/special-record?wardId=${wardId.value}&date=${dateStr.value}` })
+}
+
+// ===== 录入弹窗 =====
+const showAddModal = ref(false)
+const submitting = ref(false)
+const addTarget = reactive({ patientId: 0, bedNo: '', patientName: '' })
+const addForm = reactive({ noteType: 'RED', content: '', isStar: 0 })
+
+const activeQuickTags = computed(() => {
+  if (addForm.noteType === 'BASE') return sheet.value?.quickBaseTags || []
+  return sheet.value?.quickRedTags || []
+})
+
+function openAdd(bed, type) {
+  addTarget.patientId = bed.patientId
+  addTarget.bedNo = bed.bedNo
+  addTarget.patientName = bed.patientName
+  addForm.noteType = type
+  addForm.content = ''
+  addForm.isStar = 0
+  showAddModal.value = true
+}
+
+function appendTag(tag) {
+  addForm.content = addForm.content ? `${addForm.content}，${tag}` : tag
+}
+
+async function submitAdd() {
+  if (!addForm.content.trim()) {
+    uni.showToast({ title: '请输入或点选内容', icon: 'none' })
+    return
+  }
+  submitting.value = true
+  try {
+    await addBedHandoverNoteApi({
+      wardId: wardId.value,
+      patientId: addTarget.patientId,
+      noteType: addForm.noteType,
+      content: addForm.content.trim(),
+      isStar: addForm.isStar,
+      shiftDate: dateStr.value,
+      shiftCode: shiftCode.value
+    })
+    showAddModal.value = false
+    uni.showToast({ title: '已记录', icon: 'success' })
+    loadSheet()
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function handleToggleDone(id) {
+  await toggleBedHandoverDoneApi(id)
+  loadSheet()
+}
+
+async function handleToggleStar(id) {
+  await toggleBedHandoverStarApi(id)
+  loadSheet()
+}
+
+function handleDelete(id) {
+  uni.showModal({
+    title: '删除确认',
+    content: '确定删除这条交班记录吗？',
+    success: async (res) => {
+      if (res.confirm) {
+        await deleteBedHandoverNoteApi(id)
+        loadSheet()
+      }
+    }
+  })
+}
+
+onLoad((opts) => {
+  if (opts?.wardId) wardId.value = Number(opts.wardId)
+  if (opts?.date) dateStr.value = opts.date
+})
+
+onShow(() => {
+  if (userStore.userInfo?.wardId) {
+    wardId.value = userStore.userInfo.wardId
+    wardName.value = userStore.userInfo.wardName || wardName.value
+  }
+  loadSheet()
+})
+
+onPullDownRefresh(() => {
+  loadSheet()
+})
+</script>
+
+<style scoped>
+.sheet-page {
+  min-height: 100vh;
+  background: #f4f6fa;
+  padding: 20rpx;
+  box-sizing: border-box;
+  padding-bottom: 60rpx;
+}
+.top-card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 20rpx;
+  margin-bottom: 16rpx;
+}
+.top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16rpx;
+}
+.date-pill {
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 26rpx;
+  font-weight: 600;
+  padding: 8rpx 20rpx;
+  border-radius: 28rpx;
+}
+.ward-tag {
+  font-size: 24rpx;
+  color: #475569;
+  font-weight: 500;
+}
+.shift-scroll {
+  white-space: nowrap;
+}
+.shift-bar {
+  display: inline-flex;
+  gap: 12rpx;
+}
+.shift-chip {
+  padding: 8rpx 22rpx;
+  font-size: 24rpx;
+  border-radius: 24rpx;
+  background: #f1f5f9;
+  color: #334155;
+}
+.shift-chip.active {
+  background: #1677ff;
+  color: #fff;
+  font-weight: 600;
+}
+.roster-row {
+  margin-top: 14rpx;
+  padding-top: 12rpx;
+  border-top: 1px dashed #e2e8f0;
+  font-size: 23rpx;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+.r-sep {
+  color: #1677ff;
+  font-weight: 700;
+}
+.sum-card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 18rpx 20rpx;
+  margin-bottom: 16rpx;
+}
+.sum-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+.s-tag {
+  font-size: 22rpx;
+  padding: 4rpx 14rpx;
+  border-radius: 8rpx;
+  background: #f1f5f9;
+  color: #1e293b;
+}
+.s-tag.red { background: #fee2e2; color: #b91c1c; font-weight: 600; }
+.s-tag.blue { background: #dbeafe; color: #1d4ed8; }
+.s-tag.purple { background: #ede9fe; color: #6d28d9; }
+.s-tag.teal { background: #ccfbf1; color: #0f766e; }
+.sp-link {
+  margin-top: 12rpx;
+  font-size: 23rpx;
+  color: #1677ff;
+  text-align: right;
+}
+.filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+.group-scroll {
+  flex: 1;
+  white-space: nowrap;
+}
+.group-tabs {
+  display: inline-flex;
+  gap: 10rpx;
+}
+.g-tab {
+  padding: 8rpx 18rpx;
+  font-size: 23rpx;
+  background: #fff;
+  border-radius: 24rpx;
+  color: #475569;
+}
+.g-tab.active {
+  background: #0f172a;
+  color: #fff;
+  font-weight: 600;
+}
+.hl-btn {
+  font-size: 22rpx;
+  padding: 8rpx 16rpx;
+  border-radius: 24rpx;
+  background: #fff;
+  color: #64748b;
+  flex-shrink: 0;
+}
+.hl-btn.on {
+  background: #fef2f2;
+  color: #dc2626;
+  font-weight: 600;
+}
+.bed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+.bed-card {
+  background: #fff;
+  border-radius: 14rpx;
+  padding: 20rpx;
+  border-left: 8rpx solid #cbd5e1;
+}
+.bed-card.warn {
+  border-left-color: #f97316;
+}
+.bed-card.star {
+  border-left-color: #dc2626;
+  background: #fffafa;
+}
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12rpx;
+}
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.star-icon {
+  color: #dc2626;
+  font-size: 30rpx;
+}
+.bed-no {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #0f172a;
+}
+.p-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1e293b;
+}
+.new-badge {
+  font-size: 20rpx;
+  background: #2563eb;
+  color: #fff;
+  padding: 2rpx 10rpx;
+  border-radius: 6rpx;
+}
+.diag-text {
+  font-size: 23rpx;
+  color: #475569;
+}
+.base-section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-bottom: 12rpx;
+}
+.base-chip {
+  font-size: 22rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 6rpx;
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.base-chip.manual {
+  background: #fff;
+  border: 1px solid #94a3b8;
+}
+.muted {
+  font-size: 22rpx;
+  color: #94a3b8;
+}
+.red-section {
+  background: #fff5f5;
+  border-radius: 10rpx;
+  padding: 12rpx 14rpx;
+  margin-bottom: 12rpx;
+}
+.alert-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-bottom: 8rpx;
+}
+.alert-chip {
+  font-size: 22rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 6rpx;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-weight: 600;
+}
+.red-line, .todo-line {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  font-size: 25rpx;
+  padding: 6rpx 0;
+}
+.star-tap {
+  color: #cbd5e1;
+  font-size: 28rpx;
+}
+.star-tap.on {
+  color: #dc2626;
+}
+.red-txt {
+  flex: 1;
+  color: #dc2626;
+  font-weight: 600;
+}
+.del-tap {
+  color: #94a3b8;
+  font-size: 30rpx;
+  padding: 0 8rpx;
+}
+.chk {
+  font-size: 28rpx;
+  color: #c2410c;
+}
+.todo-tag {
+  font-size: 20rpx;
+  padding: 2rpx 8rpx;
+  border-radius: 6rpx;
+  background: #ffedd5;
+  color: #c2410c;
+}
+.todo-txt {
+  flex: 1;
+  color: #b91c1c;
+  font-weight: 500;
+}
+.todo-line.done .todo-txt {
+  text-decoration: line-through;
+  color: #94a3b8;
+  font-weight: 400;
+}
+.done-by {
+  font-size: 21rpx;
+  color: #94a3b8;
+}
+.card-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14rpx;
+}
+.f-btn {
+  font-size: 23rpx;
+  padding: 8rpx 20rpx;
+  border-radius: 24rpx;
+}
+.f-btn.red { background: #fef2f2; color: #dc2626; }
+.f-btn.orange { background: #fff7ed; color: #c2410c; }
+.f-btn.gray { background: #f1f5f9; color: #334155; }
+.empty-box {
+  text-align: center;
+  padding: 120rpx 40rpx;
+}
+.empty-txt {
+  font-size: 26rpx;
+  color: #94a3b8;
+}
+.mask {
+  position: fixed;
+  left: 0; top: 0; right: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: flex-end;
+  z-index: 999;
+}
+.modal-panel {
+  width: 100%;
+  background: #fff;
+  border-radius: 24rpx 24rpx 0 0;
+  padding: 28rpx 24rpx 40rpx;
+  box-sizing: border-box;
+}
+.m-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20rpx;
+}
+.m-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #0f172a;
+}
+.m-close {
+  font-size: 32rpx;
+  color: #94a3b8;
+}
+.type-row {
+  display: flex;
+  gap: 12rpx;
+  margin-bottom: 18rpx;
+}
+.t-btn {
+  flex: 1;
+  text-align: center;
+  padding: 12rpx 0;
+  font-size: 25rpx;
+  border-radius: 10rpx;
+  background: #f1f5f9;
+  color: #475569;
+}
+.t-btn.active {
+  background: #dc2626;
+  color: #fff;
+  font-weight: 600;
+}
+.quick-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-bottom: 18rpx;
+  max-height: 220rpx;
+  overflow-y: auto;
+}
+.q-tag {
+  font-size: 22rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 8rpx;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+}
+.note-input {
+  width: 100%;
+  height: 160rpx;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12rpx;
+  padding: 16rpx;
+  font-size: 26rpx;
+  box-sizing: border-box;
+  margin-bottom: 16rpx;
+}
+.star-row {
+  font-size: 25rpx;
+  color: #dc2626;
+  margin-bottom: 20rpx;
+}
+.m-actions {
+  display: flex;
+  gap: 16rpx;
+}
+.btn-cancel {
+  flex: 1;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 28rpx;
+}
+.btn-ok {
+  flex: 1;
+  background: #1677ff;
+  color: #fff;
+  font-size: 28rpx;
+}
+</style>
