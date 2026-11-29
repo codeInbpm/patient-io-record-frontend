@@ -136,9 +136,20 @@
               />
             </block>
           </view>
+          <!-- F13 巡视状态摘要 -->
+          <view class="patrol-strip" :class="{ due: item.needPatrol }">
+            <text v-if="item.needPatrol" class="patrol-strip-warn">待巡视（已逾 {{ item.minutesSinceLastPatrol }} 分）</text>
+            <text v-else-if="item.patrolCount > 0" class="patrol-strip-ok">
+              已巡视 {{ item.patrolCount }} 次 · {{ item.minutesSinceLastPatrol || 0 }} 分前{{ item.lastPatrolStatus === 'ABNORMAL' ? '（上次异常）' : '' }}
+            </text>
+            <text v-else class="patrol-strip-muted">尚未巡视打卡</text>
+          </view>
         </view>
 
         <view class="card-actions">
+          <button class="patrol-btn" size="mini" @tap="openPatrolModal(item)">
+            巡视打卡
+          </button>
           <button class="end-btn" size="mini" @tap="openEndModal(item)">
             拔针确认
           </button>
@@ -416,13 +427,65 @@
         </view>
       </view>
     </view>
+
+    <!-- 弹窗三：F13 补液巡视打卡 -->
+    <view class="modal-mask" v-if="showPatrolModal" @tap="showPatrolModal = false">
+      <view class="modal-box" @tap.stop>
+        <view class="modal-title">补液巡视打卡</view>
+        <view class="modal-patient-info">
+          {{ currentPatrolItem?.bedNo }} - {{ currentPatrolItem?.patientName }} ({{ currentPatrolItem?.capacity }}ml)
+        </view>
+
+        <view class="modal-form-item">
+          <text class="modal-label">当前滴速 (滴/分，选填):</text>
+          <input type="number" class="modal-input" v-model="patrolDripRate" placeholder="例如 40（<15 或 >100 自动预警）" />
+        </view>
+
+        <view class="modal-form-item">
+          <text class="modal-label">估算剩余量 (ml，选填):</text>
+          <input type="number" class="modal-input" v-model="patrolRemainingMl" placeholder="例如 120" />
+        </view>
+
+        <view class="modal-form-item">
+          <text class="modal-label">巡视情况:</text>
+          <radio-group class="modal-radio-group" @change="(e) => (patrolStatus = e.detail.value)">
+            <label class="radio-label"><radio value="NORMAL" :checked="patrolStatus === 'NORMAL'" color="#16a34a" /> 正常通畅</label>
+            <label class="radio-label"><radio value="ABNORMAL" :checked="patrolStatus === 'ABNORMAL'" color="#ef4444" /> 发现异常</label>
+          </radio-group>
+        </view>
+
+        <view class="modal-form-item" v-if="patrolStatus === 'ABNORMAL'">
+          <text class="modal-label">异常项（可多选）:</text>
+          <view class="patrol-chip-wrap">
+            <text
+              v-for="tag in patrolAbnormalOptions"
+              :key="tag"
+              :class="['patrol-chip', patrolAbnormalSelected.includes(tag) ? 'active' : '']"
+              @tap="togglePatrolAbnormal(tag)"
+            >
+              {{ tag }}
+            </text>
+          </view>
+        </view>
+
+        <view class="modal-form-item">
+          <text class="modal-label">巡视备注 (选填):</text>
+          <input class="modal-input" v-model="patrolRemark" placeholder="记录穿刺点观察、调整滴速或患者主诉" />
+        </view>
+
+        <view class="modal-btns">
+          <button class="m-btn cancel" @tap="showPatrolModal = false">取消</button>
+          <button class="m-btn confirm-add" :loading="patrolSubmitting" @tap="submitPatrol">确认打卡</button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onUnmounted } from 'vue'
 import { onShow, onHide, onPullDownRefresh } from '@dcloudio/uni-app'
-import { getActiveInfusionsApi, getCompletedInfusionsApi, endInfusionApi, createInfusionApi, uploadInfusionImageApi } from '../../api/infusion'
+import { getActiveInfusionsApi, getCompletedInfusionsApi, endInfusionApi, createInfusionApi, uploadInfusionImageApi, addInfusionPatrolApi } from '../../api/infusion'
 import { getPatientsApi } from '../../api/patient'
 import { useUserStore } from '../../stores/user'
 import StateView from '../../components/StateView.vue'
@@ -458,6 +521,56 @@ const currentEndingItem = ref(null)
 const endAmount = ref(0)
 const endStatus = ref('COMPLETED')
 const endRemark = ref('')
+
+// F13 补液巡视打卡弹窗状态
+const showPatrolModal = ref(false)
+const patrolSubmitting = ref(false)
+const currentPatrolItem = ref(null)
+const patrolDripRate = ref('40')
+const patrolRemainingMl = ref('')
+const patrolStatus = ref('NORMAL')
+const patrolRemark = ref('')
+const patrolAbnormalOptions = ['滴速过快/过慢', '穿刺点红肿/外渗', '管路受压/回血', '液体将尽']
+const patrolAbnormalSelected = ref([])
+
+const openPatrolModal = (item) => {
+  currentPatrolItem.value = item
+  patrolDripRate.value = '40'
+  patrolRemainingMl.value = ''
+  patrolStatus.value = 'NORMAL'
+  patrolRemark.value = ''
+  patrolAbnormalSelected.value = []
+  showPatrolModal.value = true
+}
+
+const togglePatrolAbnormal = (tag) => {
+  const idx = patrolAbnormalSelected.value.indexOf(tag)
+  if (idx >= 0) patrolAbnormalSelected.value.splice(idx, 1)
+  else patrolAbnormalSelected.value.push(tag)
+}
+
+const submitPatrol = async () => {
+  if (!currentPatrolItem.value || patrolSubmitting.value) return
+  patrolSubmitting.value = true
+  try {
+    const rate = patrolDripRate.value !== '' ? Number(patrolDripRate.value) : null
+    const rem = patrolRemainingMl.value !== '' ? Number(patrolRemainingMl.value) : null
+    await addInfusionPatrolApi(currentPatrolItem.value.id, {
+      dripRate: Number.isFinite(rate) ? rate : null,
+      remainingMl: Number.isFinite(rem) ? rem : null,
+      status: patrolStatus.value,
+      abnormalReason: patrolStatus.value === 'ABNORMAL' ? patrolAbnormalSelected.value.join('、') : '',
+      remark: patrolRemark.value
+    })
+    showPatrolModal.value = false
+    uni.showToast({ title: '巡视打卡成功', icon: 'success' })
+    await loadData()
+  } catch (e) {
+    uni.showToast({ title: e?.message || '巡视打卡失败', icon: 'none' })
+  } finally {
+    patrolSubmitting.value = false
+  }
+}
 
 // 直接添加补液弹窗状态
 const showAddModal = ref(false)
@@ -1556,5 +1669,52 @@ const submitAddInfusion = async () => {
 .m-btn.confirm-add {
   background: #1677ff;
   color: #ffffff;
+}
+
+.patrol-strip {
+  margin-top: 14rpx;
+  padding: 10rpx 16rpx;
+  border-radius: 10rpx;
+  background: #f8fafc;
+  font-size: 24rpx;
+}
+.patrol-strip.due {
+  background: #fff7ed;
+  border: 1rpx solid #fed7aa;
+}
+.patrol-strip-warn {
+  color: #c2410c;
+  font-weight: 600;
+}
+.patrol-strip-ok {
+  color: #15803d;
+}
+.patrol-strip-muted {
+  color: #94a3b8;
+}
+.patrol-btn {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1rpx solid #bfdbfe;
+  margin-right: 16rpx;
+}
+.patrol-chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 8rpx;
+}
+.patrol-chip {
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1rpx solid #e2e8f0;
+}
+.patrol-chip.active {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
 }
 </style>

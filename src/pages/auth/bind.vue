@@ -25,7 +25,7 @@
     <!-- 医护人员绑定表单 -->
     <view class="form-card" v-if="activeTab === 'nurse'">
       <view class="form-desc">
-        请选择您所在的医疗机构与科室，并输入分配的 <text class="highlight">6位纯数字工号</text>。
+        请选择您所在的医疗机构与科室，并输入分配的 <text class="highlight">医护工号</text>。
       </view>
 
       <!-- 医院下拉筛选 -->
@@ -52,13 +52,13 @@
 
       <!-- 工号输入 -->
       <view class="input-group">
-        <text class="label">医护工号 (6位数字) *</text>
+        <text class="label">医护工号 *</text>
         <input 
           class="input" 
-          type="number" 
-          maxlength="6" 
+          type="text" 
+          maxlength="20" 
           v-model="nurseForm.jobNumber" 
-          placeholder="请输入您的6位工号" 
+          placeholder="请输入您的工号（如 004393 或 YH138）" 
           placeholder-class="input-placeholder"
         />
       </view>
@@ -317,8 +317,9 @@ async function fillDemoPatient(name, wardId, bedNo, hospitalNo) {
 }
 
 async function handleNurseBind() {
-  if (!nurseForm.value.jobNumber || nurseForm.value.jobNumber.length !== 6) {
-    uni.showToast({ title: '请输入6位纯数字工号', icon: 'none' })
+  const jobNo = (nurseForm.value.jobNumber || '').trim()
+  if (!jobNo || !/^[A-Za-z0-9_-]{2,20}$/.test(jobNo)) {
+    uni.showToast({ title: '请输入有效的医护工号', icon: 'none' })
     return
   }
 

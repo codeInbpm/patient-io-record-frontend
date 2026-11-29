@@ -24,10 +24,11 @@ export function signSpecialHandoverApi(id) {
   })
 }
 
-export function confirmSpecialHandoverApi(id) {
+export function confirmSpecialHandoverApi(id, data) {
   return request({
     url: `/v1/handover/special/confirm/${id}`,
-    method: 'POST'
+    method: 'POST',
+    data
   })
 }
 
@@ -67,6 +68,34 @@ export function receiveShiftHandoverApi(id, data) {
     method: 'POST',
     data
   })
+}
+
+/* =========================================================
+ * 电子活页交班本（逐床黑红字 + 跨班待办 + 自动联动图5）
+ * ========================================================= */
+
+export function getBedHandoverSheetApi(wardId, date, shiftCode, dutyGroupId) {
+  let url = `/v1/handover/bed-sheet/sheet?wardId=${wardId}`
+  if (date) url += `&date=${date}`
+  if (shiftCode) url += `&shiftCode=${shiftCode}`
+  if (dutyGroupId) url += `&dutyGroupId=${dutyGroupId}`
+  return request({ url, method: 'GET' })
+}
+
+export function addBedHandoverNoteApi(data) {
+  return request({ url: '/v1/handover/bed-sheet/note', method: 'POST', data })
+}
+
+export function toggleBedHandoverDoneApi(id) {
+  return request({ url: `/v1/handover/bed-sheet/note/${id}/toggle-done`, method: 'POST' })
+}
+
+export function toggleBedHandoverStarApi(id) {
+  return request({ url: `/v1/handover/bed-sheet/note/${id}/toggle-star`, method: 'POST' })
+}
+
+export function deleteBedHandoverNoteApi(id) {
+  return request({ url: `/v1/handover/bed-sheet/note/${id}`, method: 'DELETE' })
 }
 
 /**

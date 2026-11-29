@@ -7,7 +7,10 @@ export const useUserStore = defineStore('user', () => {
   const userInfo = ref(uni.getStorageSync('userInfo') || null)
 
   const isHeadNurse = computed(() => userInfo.value?.role === 'HEAD_NURSE')
-  const isNurse = computed(() => userInfo.value?.role === 'NURSE')
+  const isNurse = computed(() => {
+    const r = userInfo.value?.role
+    return Boolean(r && r !== 'HEAD_NURSE' && r !== 'PATIENT' && r !== 'NONE')
+  })
   const isPatient = computed(() => userInfo.value?.role === 'PATIENT')
   const isBound = computed(() => Boolean(userInfo.value?.isBound))
 

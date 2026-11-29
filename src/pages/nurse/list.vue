@@ -250,8 +250,9 @@ async function handleSubmitNurse() {
     uni.showToast({ title: '请输入护士姓名', icon: 'none' })
     return
   }
-  if (!formNurse.value.jobNumber || formNurse.value.jobNumber.length !== 6) {
-    uni.showToast({ title: '工号必须为6位纯数字', icon: 'none' })
+  const jobNo = (formNurse.value.jobNumber || '').trim()
+  if (!jobNo || !/^[A-Za-z0-9_-]{2,20}$/.test(jobNo)) {
+    uni.showToast({ title: '工号仅支持2-20位字母、数字或横杠', icon: 'none' })
     return
   }
 

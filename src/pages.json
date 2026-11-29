@@ -100,6 +100,14 @@
       }
     },
     {
+      "path": "pages/handover/bed-sheet",
+      "style": {
+        "navigationBarTitleText": "电子活页交班本",
+        "enablePullDownRefresh": true,
+        "backgroundColor": "#f4f6fa"
+      }
+    },
+    {
       "path": "pages/handover/special-record",
       "style": {
         "navigationBarTitleText": "每日交接班特殊记录",

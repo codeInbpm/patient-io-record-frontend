@@ -49,6 +49,15 @@
         <text class="notes-tag">交班备忘:</text>
         <text class="notes-content">{{ handoverNotes }}</text>
       </view>
+
+      <!-- 接班电子签名留痕展示 -->
+      <view class="sign-preview-bar" v-if="successorSignatureUrl" @tap="previewSuccessorSignature">
+        <view class="sign-preview-meta">
+          <text class="sign-preview-label">接班电子签名</text>
+          <text class="sign-preview-sub">点击查看大图</text>
+        </view>
+        <image class="sign-preview-img" :src="successorSignatureUrl" mode="aspectFit" />
+      </view>
     </view>
 
     <!-- 分段导航 -->
@@ -332,7 +341,7 @@
       <!-- 模式二：已提交交班，但待接班确认 -->
       <block v-if="recordStatus === 'SUBMITTED' && !successorConfirmTime">
         <button class="action-btn confirm-duty" @tap="handleConfirmDuty">
-          ✓ 确认接班
+          ✍ 手写签名确认接班
         </button>
       </block>
 
@@ -346,17 +355,73 @@
         📅 返回今日填报
       </button>
     </view>
+
+    <!-- 弹窗：接班护士手写电子签名 -->
+    <view class="sign-modal-mask" v-if="showSignModal" @tap.self="closeSignModal">
+      <view class="sign-modal-card">
+        <view class="sign-modal-head">
+          <text class="sign-modal-title">接班确认与手写签名</text>
+          <text class="sign-modal-close" @tap="closeSignModal">✕</text>
+        </view>
+
+        <view class="sign-field">
+          <text class="sign-field-label">接班护士姓名</text>
+          <input
+            class="sign-name-input"
+            v-model="signReceiverName"
+            placeholder="请输入接班护士姓名"
+            maxlength="20"
+          />
+        </view>
+
+        <view class="sign-pad-head">
+          <text class="sign-field-label">手写电子签名 *</text>
+          <text class="sign-clear-btn" @tap="clearSpecialSign">重签</text>
+        </view>
+        <view class="sign-pad-box">
+          <canvas
+            id="specialSignPad"
+            canvas-id="specialSignPad"
+            class="sign-canvas"
+            :disable-scroll="true"
+            @touchstart.stop.prevent="onSpecialSignStart"
+            @touchmove.stop.prevent="onSpecialSignMove"
+            @touchend.stop.prevent="onSpecialSignEnd"
+          />
+          <text v-if="!specialHasInk" class="sign-pad-placeholder">请在此区域手写签名</text>
+        </view>
+
+        <view class="sign-agree-row" @tap="signAgreed = !signAgreed">
+          <view class="sign-checkbox" :class="{ checked: signAgreed }">{{ signAgreed ? '✓' : '' }}</view>
+          <text class="sign-agree-text">本人已现场核对本病区特殊关注项与管路巡视记录，确认正式接班。</text>
+        </view>
+
+        <view class="sign-modal-actions">
+          <button class="sign-btn cancel" @tap="closeSignModal">取消</button>
+          <button class="sign-btn submit" :loading="signSubmitting" @tap="submitSpecialSign">
+            确认签名并接班
+          </button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, nextTick, getCurrentInstance } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { getSpecialHandoverApi, saveSpecialHandoverApi, signSpecialHandoverApi, confirmSpecialHandoverApi } from '../../api/handover'
+import {
+  getSpecialHandoverApi,
+  saveSpecialHandoverApi,
+  signSpecialHandoverApi,
+  confirmSpecialHandoverApi,
+  uploadSignatureApi
+} from '../../api/handover'
 import { getPatientsApi } from '../../api/patient'
 import { getNurseOptionsApi } from '../../api/nurse'
 import { useUserStore } from '../../stores/user'
 
+const instance = getCurrentInstance()
 const userStore = useUserStore()
 const currentWardId = ref(36)
 const currentDate = ref('')
@@ -373,7 +438,19 @@ const handoverTimeStr = ref('')
 const successorNurseId = ref(null)
 const successorNurseName = ref('')
 const successorConfirmTime = ref('')
+const successorSignatureUrl = ref('')
 const handoverNotes = ref('')
+
+// 手写签名弹窗状态
+const showSignModal = ref(false)
+const signReceiverName = ref('')
+const signAgreed = ref(false)
+const specialHasInk = ref(false)
+const signSubmitting = ref(false)
+let specialSignCtx = null
+let specialDrawing = false
+let specialLastPoint = null
+let specialCanvasSize = { width: 0, height: 0, left: 0, top: 0 }
 const currentNurseRealName = computed(() => userStore.userInfo?.realName || '当班护士')
 
 const inBedPatients = ref([])
@@ -518,6 +595,7 @@ const loadData = async () => {
       successorNurseId.value = res.successorNurseId
       successorNurseName.value = res.successorNurseName
       successorConfirmTime.value = res.successorConfirmTime || ''
+      successorSignatureUrl.value = res.successorSignatureUrl || ''
       handoverNotes.value = res.handoverNotes || ''
 
       leaveList.value = JSON.parse(res.leaveHospitalJson || '[]')
@@ -745,21 +823,150 @@ const executeSave = async (targetStatus, successorId = null, successorName = '',
   }
 }
 
-// 接班护士确认接班
-const handleConfirmDuty = () => {
-  uni.showModal({
-    title: '确认接班',
-    content: `确认已完成病区床位现场交接，正式接班【${currentDate.value}】记录？`,
-    confirmText: '确认接班',
-    success: async (res) => {
-      if (res.confirm) {
-        try {
-          await confirmSpecialHandoverApi(recordId.value)
-          uni.showToast({ title: '已完成接班确认', icon: 'success' })
-          await loadData()
-        } catch (e) {}
-      }
-    }
+// 接班护士手写电子签名确认接班
+const initSpecialSignCanvas = () => {
+  const query = uni.createSelectorQuery().in(instance.proxy)
+  query
+    .select('#specialSignPad')
+    .boundingClientRect((rect) => {
+      if (!rect || !rect.width) return
+      specialCanvasSize = { width: rect.width, height: rect.height, left: rect.left, top: rect.top }
+      specialSignCtx = uni.createCanvasContext('specialSignPad', instance.proxy)
+      specialSignCtx.setStrokeStyle('#111827')
+      specialSignCtx.setLineWidth(3.5)
+      specialSignCtx.setLineCap('round')
+      specialSignCtx.setLineJoin('round')
+    })
+    .exec()
+}
+
+const specialPointOf = (e) => {
+  const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0])
+  if (!touch) return null
+  const x = touch.x !== undefined ? touch.x : touch.clientX - specialCanvasSize.left
+  const y = touch.y !== undefined ? touch.y : touch.clientY - specialCanvasSize.top
+  return { x, y }
+}
+
+const onSpecialSignStart = (e) => {
+  if (!specialSignCtx) initSpecialSignCanvas()
+  const p = specialPointOf(e)
+  if (!p || !specialSignCtx) return
+  specialDrawing = true
+  specialLastPoint = p
+  specialHasInk.value = true
+  specialSignCtx.beginPath()
+  specialSignCtx.arc(p.x, p.y, 1.8, 0, Math.PI * 2)
+  specialSignCtx.fill()
+  specialSignCtx.draw(true)
+}
+
+const onSpecialSignMove = (e) => {
+  if (!specialDrawing || !specialSignCtx) return
+  const p = specialPointOf(e)
+  if (!p) return
+  if (!specialLastPoint) {
+    specialLastPoint = p
+    return
+  }
+  specialSignCtx.beginPath()
+  specialSignCtx.moveTo(specialLastPoint.x, specialLastPoint.y)
+  specialSignCtx.lineTo(p.x, p.y)
+  specialSignCtx.stroke()
+  specialSignCtx.draw(true)
+  specialLastPoint = p
+}
+
+const onSpecialSignEnd = () => {
+  specialDrawing = false
+  specialLastPoint = null
+}
+
+const clearSpecialSign = () => {
+  if (!specialSignCtx) return
+  specialSignCtx.clearRect(0, 0, specialCanvasSize.width || 9999, specialCanvasSize.height || 9999)
+  specialSignCtx.draw()
+  specialHasInk.value = false
+  specialLastPoint = null
+}
+
+const exportSpecialSignature = () => {
+  const w = Math.max(1, Math.round(specialCanvasSize.width || 300))
+  const h = Math.max(1, Math.round(specialCanvasSize.height || 150))
+  return new Promise((resolve, reject) => {
+    uni.canvasToTempFilePath(
+      {
+        canvasId: 'specialSignPad',
+        fileType: 'png',
+        width: w,
+        height: h,
+        destWidth: w * 2,
+        destHeight: h * 2,
+        success: (res) => resolve(res.tempFilePath),
+        fail: () => reject(new Error('签名生成失败，请重签后再试'))
+      },
+      instance.proxy
+    )
+  })
+}
+
+const handleConfirmDuty = async () => {
+  signReceiverName.value = userStore.userInfo?.realName || successorNurseName.value || ''
+  signAgreed.value = false
+  specialHasInk.value = false
+  specialSignCtx = null
+  showSignModal.value = true
+  await nextTick()
+  setTimeout(initSpecialSignCanvas, 100)
+}
+
+const closeSignModal = () => {
+  if (signSubmitting.value) return
+  showSignModal.value = false
+  specialSignCtx = null
+  specialHasInk.value = false
+}
+
+const submitSpecialSign = async () => {
+  if (signSubmitting.value) return
+  if (!signReceiverName.value.trim()) {
+    uni.showToast({ title: '请填写接班护士姓名', icon: 'none' })
+    return
+  }
+  if (!specialHasInk.value) {
+    uni.showToast({ title: '请先在签名框内手写签名', icon: 'none' })
+    return
+  }
+  if (!signAgreed.value) {
+    uni.showToast({ title: '请先勾选核对确认承诺', icon: 'none' })
+    return
+  }
+  signSubmitting.value = true
+  uni.showLoading({ title: '提交签名中', mask: true })
+  try {
+    const tempPath = await exportSpecialSignature()
+    const signatureUrl = await uploadSignatureApi(tempPath)
+    await confirmSpecialHandoverApi(recordId.value, {
+      receiverName: signReceiverName.value.trim(),
+      signatureUrl
+    })
+    uni.hideLoading()
+    showSignModal.value = false
+    uni.showToast({ title: '接班签名确认完成', icon: 'success' })
+    await loadData()
+  } catch (e) {
+    uni.hideLoading()
+    uni.showToast({ title: e?.message || '接班确认失败，请重试', icon: 'none' })
+  } finally {
+    signSubmitting.value = false
+  }
+}
+
+const previewSuccessorSignature = () => {
+  if (!successorSignatureUrl.value) return
+  uni.previewImage({
+    urls: [successorSignatureUrl.value],
+    current: successorSignatureUrl.value
   })
 }
 
@@ -1438,6 +1645,175 @@ const handleSign = async () => {
 
 .action-btn.back-today-action {
   background: #faad14;
+  color: #ffffff;
+}
+
+.sign-preview-bar {
+  margin-top: 16rpx;
+  padding: 14rpx 20rpx;
+  border-radius: 14rpx;
+  background: #f0fdf4;
+  border: 1rpx solid #bbf7d0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.sign-preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.sign-preview-label {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #166534;
+}
+.sign-preview-sub {
+  font-size: 22rpx;
+  color: #4ade80;
+}
+.sign-preview-img {
+  width: 220rpx;
+  height: 84rpx;
+  background: #ffffff;
+  border: 1rpx solid #dcfce7;
+  border-radius: 8rpx;
+}
+
+.sign-modal-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(15, 23, 42, 0.55);
+  z-index: 999;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.sign-modal-card {
+  width: 100%;
+  background: #ffffff;
+  border-radius: 28rpx 28rpx 0 0;
+  padding: 28rpx 28rpx calc(32rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+.sign-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20rpx;
+}
+.sign-modal-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #111827;
+}
+.sign-modal-close {
+  font-size: 32rpx;
+  color: #9ca3af;
+  padding: 6rpx 12rpx;
+}
+.sign-field {
+  margin-bottom: 20rpx;
+}
+.sign-field-label {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #374151;
+}
+.sign-name-input {
+  margin-top: 10rpx;
+  height: 76rpx;
+  padding: 0 20rpx;
+  border-radius: 12rpx;
+  border: 1rpx solid #d1d5db;
+  background: #f9fafb;
+  font-size: 28rpx;
+  color: #111827;
+}
+.sign-pad-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10rpx;
+}
+.sign-clear-btn {
+  font-size: 26rpx;
+  color: #2563eb;
+  padding: 4rpx 12rpx;
+}
+.sign-pad-box {
+  position: relative;
+  width: 100%;
+  height: 300rpx;
+  border: 2rpx dashed #93c5fd;
+  border-radius: 14rpx;
+  background: #f8fafc;
+  overflow: hidden;
+}
+.sign-canvas {
+  width: 100%;
+  height: 100%;
+}
+.sign-pad-placeholder {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 26rpx;
+  color: #94a3b8;
+  pointer-events: none;
+}
+.sign-agree-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  margin-top: 20rpx;
+}
+.sign-checkbox {
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 8rpx;
+  border: 2rpx solid #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  color: #ffffff;
+  flex-shrink: 0;
+  margin-top: 2rpx;
+}
+.sign-checkbox.checked {
+  background: #16a34a;
+  border-color: #16a34a;
+}
+.sign-agree-text {
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: #4b5563;
+}
+.sign-modal-actions {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 24rpx;
+}
+.sign-btn {
+  flex: 1;
+  height: 82rpx;
+  line-height: 82rpx;
+  border-radius: 41rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.sign-btn.cancel {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+.sign-btn.submit {
+  background: #16a34a;
   color: #ffffff;
 }
 </style>

@@ -1,4 +1,5 @@
 import { request } from '../utils/request'
+import { getBaseUrl } from '../config'
 
 export function createInfusionApi(data) {
   return request({
@@ -40,11 +41,26 @@ export function getPatientInfusionHistoryApi(patientId) {
   })
 }
 
+export function addInfusionPatrolApi(id, data) {
+  return request({
+    url: `/v1/infusion/${id}/patrol`,
+    method: 'POST',
+    data
+  })
+}
+
+export function getInfusionPatrolsApi(id) {
+  return request({
+    url: `/v1/infusion/${id}/patrols`,
+    method: 'GET'
+  })
+}
+
 export function uploadInfusionImageApi(filePath) {
   return new Promise((resolve, reject) => {
     const token = uni.getStorageSync('token')
     uni.uploadFile({
-      url: 'http://localhost:8080/api/v1/file/upload',
+      url: `${getBaseUrl()}/v1/file/upload`,
       filePath: filePath,
       name: 'file',
       header: {
