@@ -34,8 +34,14 @@
           <text class="p-sub">
             {{ item.submitByName || '—' }} 提交于 {{ fmtTime(item.submitTime) }}
           </text>
+          <text class="p-sub" v-if="item.targetReceiverNames">
+            指定接班：{{ item.targetReceiverNames }}
+            <text v-if="item.assignedToMe && item.status === 'SUBMITTED'" style="color:#dc2626;font-weight:700;margin-left:8rpx;">[指定给您]</text>
+          </text>
           <view class="p-foot" v-if="item.status === 'CONFIRMED'">
-            <text class="p-signed">✓ {{ item.receiverName || '接班护士' }} {{ fmtTime(item.receiveTime) }} 已签名接班</text>
+            <text class="p-signed">
+              ✓ {{ item.receiverName || '接班护士' }} {{ fmtTime(item.receiveTime) }} 已签名接班<template v-if="item.handoverBedCount">（已自动移交 {{ item.handoverBedCount }} 床）</template>
+            </text>
           </view>
           <view class="p-foot" v-else>
             <text class="p-todo">点击核对并签名 ›</text>
@@ -60,6 +66,9 @@
         <view class="s-meta">
           <text>交班人 {{ current.submitByName || '—' }}</text>
           <text>提交时间 {{ fmtTime(current.submitTime) }}</text>
+        </view>
+        <view class="s-meta" v-if="current.targetReceiverNames" style="margin-top: 6rpx;">
+          <text>指定接班人：{{ current.targetReceiverNames }}</text>
         </view>
 
         <view class="s-stats" v-if="statItems.length">
@@ -102,6 +111,12 @@
           <text class="signed-label">确认时间</text>
           <text class="signed-value">{{ fmtTime(current.receiveTime) }}</text>
         </view>
+        <view class="signed-row" v-if="current.handoverBedCount > 0">
+          <text class="signed-label">自动移交床位</text>
+          <text class="signed-value" style="color: #15803d; font-weight: 600;">
+            共 {{ current.handoverBedCount }} 床（{{ current.handoverBedNos || '已按排班同步' }}）
+          </text>
+        </view>
         <view class="sign-img-wrap" v-if="current.signatureUrl" @tap="previewSignature">
           <image class="sign-img" :src="current.signatureUrl" mode="aspectFit" />
           <text class="sign-img-tip">电子签名 · 点击查看大图</text>
@@ -119,14 +134,15 @@
 
         <view class="sign-board">
           <canvas
+            type="2d"
             class="sign-canvas"
             canvas-id="signPad"
             id="signPad"
-            disable-scroll="true"
-            @touchstart="onSignStart"
-            @touchmove="onSignMove"
-            @touchend="onSignEnd"
-            @touchcancel="onSignEnd"
+            :disable-scroll="true"
+            @touchstart.stop.prevent="onSignStart"
+            @touchmove.stop.prevent="onSignMove"
+            @touchend.stop.prevent="onSignEnd"
+            @touchcancel.stop.prevent="onSignEnd"
           ></canvas>
           <view class="sign-placeholder" v-if="!hasInk">请在此处手写签名</view>
           <view class="sign-clear" v-if="hasInk" @tap.stop="clearSign">重签</view>
@@ -187,8 +203,10 @@ const receiverName = ref('')
 const agreed = ref(false)
 const submitting = ref(false)
 
-/* ---------------- 画板 ---------------- */
+/* ---------------- 画板（Canvas 2D 同层渲染，彻底消除旧版原生 canvas 闪屏） ---------------- */
+let canvasNode = null
 let ctx = null
+let is2d = false
 let canvasSize = { width: 0, height: 0, left: 0, top: 0 }
 let lastPoint = null
 let drawing = false
@@ -199,14 +217,33 @@ function initCanvas() {
   const query = uni.createSelectorQuery().in(instance.proxy)
   query
     .select('#signPad')
-    .boundingClientRect((rect) => {
-      if (!rect || !rect.width) return
-      canvasSize = { width: rect.width, height: rect.height, left: rect.left, top: rect.top }
-      ctx = uni.createCanvasContext('signPad', instance.proxy)
-      ctx.setStrokeStyle('#111827')
-      ctx.setLineWidth(3.5)
-      ctx.setLineCap('round')
-      ctx.setLineJoin('round')
+    .fields({ node: true, size: true, rect: true }, (res) => {
+      if (!res || !res.width) return
+      canvasSize = { width: res.width, height: res.height, left: res.left || 0, top: res.top || 0 }
+      if (res.node && res.node.getContext) {
+        const dpr = Math.min(2, uni.getSystemInfoSync().pixelRatio || 2)
+        canvasNode = res.node
+        canvasNode.width = Math.round(res.width * dpr)
+        canvasNode.height = Math.round(res.height * dpr)
+        ctx = canvasNode.getContext('2d')
+        ctx.scale(dpr, dpr)
+        ctx.strokeStyle = '#111827'
+        ctx.fillStyle = '#111827'
+        ctx.lineWidth = 3.2
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+        is2d = true
+      } else {
+        // H5 或极老基础库回退
+        canvasNode = null
+        ctx = uni.createCanvasContext('signPad', instance.proxy)
+        ctx.setStrokeStyle('#111827')
+        ctx.setFillStyle('#111827')
+        ctx.setLineWidth(3.2)
+        ctx.setLineCap('round')
+        ctx.setLineJoin('round')
+        is2d = false
+      }
       canvasInited.value = true
     })
     .exec()
@@ -215,24 +252,25 @@ function initCanvas() {
 function pointOf(e) {
   const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0])
   if (!touch) return null
-  // 小程序端直接给相对画布的 x/y；H5 端要用 clientX 减去画布左上角
   const x = touch.x !== undefined ? touch.x : touch.clientX - canvasSize.left
   const y = touch.y !== undefined ? touch.y : touch.clientY - canvasSize.top
   return { x, y }
 }
 
 function onSignStart(e) {
-  if (!ctx) initCanvas()
+  if (!ctx) {
+    initCanvas()
+    return
+  }
   const p = pointOf(e)
-  if (!p || !ctx) return
+  if (!p) return
   drawing = true
   lastPoint = p
-  hasInk.value = true
-  // 轻点也要留下笔迹，否则「点一下」会被判成没签
+  if (!hasInk.value) hasInk.value = true
   ctx.beginPath()
-  ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2)
+  ctx.arc(p.x, p.y, 1.6, 0, Math.PI * 2)
   ctx.fill()
-  ctx.draw(true)
+  if (!is2d) ctx.draw(true)
 }
 
 function onSignMove(e) {
@@ -247,7 +285,7 @@ function onSignMove(e) {
   ctx.moveTo(lastPoint.x, lastPoint.y)
   ctx.lineTo(p.x, p.y)
   ctx.stroke()
-  ctx.draw(true)
+  if (!is2d) ctx.draw(true)
   lastPoint = p
 }
 
@@ -259,29 +297,35 @@ function onSignEnd() {
 function clearSign() {
   if (!ctx) return
   ctx.clearRect(0, 0, canvasSize.width || 9999, canvasSize.height || 9999)
-  ctx.draw()
+  if (!is2d) ctx.draw()
   hasInk.value = false
   lastPoint = null
 }
 
 function exportSignature() {
-  // 画布是普通 canvas，导出尺寸按实际测量值给，避免不同机型导出被拉伸或裁切
   const w = Math.max(1, Math.round(canvasSize.width || 300))
   const h = Math.max(1, Math.round(canvasSize.height || 150))
   return new Promise((resolve, reject) => {
-    uni.canvasToTempFilePath(
-      {
-        canvasId: 'signPad',
-        fileType: 'png',
-        width: w,
-        height: h,
-        destWidth: w * 2,
-        destHeight: h * 2,
-        success: (res) => resolve(res.tempFilePath),
-        fail: () => reject(new Error('签名生成失败，请重签后再试'))
-      },
-      instance.proxy
-    )
+    const opts = is2d && canvasNode
+      ? {
+          canvas: canvasNode,
+          fileType: 'png',
+          destWidth: w * 2,
+          destHeight: h * 2,
+          success: (res) => resolve(res.tempFilePath),
+          fail: () => reject(new Error('签名生成失败，请重签后再试'))
+        }
+      : {
+          canvasId: 'signPad',
+          fileType: 'png',
+          width: w,
+          height: h,
+          destWidth: w * 2,
+          destHeight: h * 2,
+          success: (res) => resolve(res.tempFilePath),
+          fail: () => reject(new Error('签名生成失败，请重签后再试'))
+        }
+    uni.canvasToTempFilePath(opts, is2d ? undefined : instance.proxy)
   })
 }
 
@@ -368,7 +412,12 @@ async function submitReceive() {
     })
     current.value = data
     uni.hideLoading()
-    uni.showToast({ title: '接班确认完成', icon: 'success' })
+    const bedCount = data && data.handoverBedCount ? data.handoverBedCount : 0
+    uni.showToast({
+      title: bedCount > 0 ? `接班完成，已自动移交 ${bedCount} 床` : '接班确认完成',
+      icon: 'success',
+      duration: 2500
+    })
     loadPending()
   } catch (e) {
     uni.hideLoading()

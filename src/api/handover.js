@@ -70,6 +70,15 @@ export function receiveShiftHandoverApi(id, data) {
   })
 }
 
+/** 责任护士在小程序直接提交本班交班（自动汇总电子活页 + 指定 1 个或多个接班护士） */
+export function nurseSubmitHandoverApi(data) {
+  return request({
+    url: '/v1/handover/shift/nurse-submit',
+    method: 'POST',
+    data
+  })
+}
+
 /* =========================================================
  * 电子活页交班本（逐床黑红字 + 跨班待办 + 自动联动图5）
  * ========================================================= */

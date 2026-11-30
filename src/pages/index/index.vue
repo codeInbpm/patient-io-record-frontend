@@ -57,20 +57,24 @@
         <text class="offline-retry">立即重试</text>
       </view>
 
-      <!-- 快捷入口金刚区：补液监护 & 每日特殊交接本 -->
+      <!-- 快捷入口金刚区：补液监护 / 活页交班本 / 接班签名 / 特殊交接本 -->
       <view class="quick-feature-bar">
         <view class="feature-capsule" @tap="goToInfusionList">
           <text class="capsule-icon">💧</text>
           <text class="capsule-text">补液监护</text>
         </view>
-        <view class="feature-capsule handover" @tap="goToSpecialHandover">
-          <text class="capsule-icon">📋</text>
-          <text class="capsule-text">特殊交接本</text>
+        <view class="feature-capsule handover" @tap="goToBedSheet">
+          <text class="capsule-icon">📒</text>
+          <text class="capsule-text">活页交班</text>
         </view>
         <view class="feature-capsule sign" @tap="goToShiftReceive">
           <text class="capsule-icon">🖊️</text>
           <text class="capsule-text">接班签名</text>
           <text class="capsule-badge" v-if="pendingHandoverCount > 0">{{ pendingHandoverCount }}</text>
+        </view>
+        <view class="feature-capsule" @tap="goToSpecialHandover">
+          <text class="capsule-icon">📋</text>
+          <text class="capsule-text">特殊事项</text>
         </view>
       </view>
     </view>
@@ -98,7 +102,7 @@
       </view>
       <view class="duty-bar-btns">
         <button class="duty-manage-btn" size="mini" @tap="openDutyBedModal">
-          {{ myDutyBedNos.length > 0 ? '更换/交班' : '+ 选择床位' }}
+          {{ myDutyBedNos.length > 0 ? '调整床位' : '+ 认领床位' }}
         </button>
       </view>
     </view>
@@ -1102,12 +1106,22 @@ async function loadPendingHandover(wardId) {
   if (!wardId || userStore.isPatient) return
   try {
     const res = await getShiftHandoverPendingApi(wardId)
-    const items = (res && res.items) || []
-    pendingHandoverCount.value = items.filter((i) => i.status === 'SUBMITTED').length
+    if (res && typeof res.pendingCount === 'number') {
+      pendingHandoverCount.value = res.pendingCount
+    } else {
+      const items = (res && res.items) || []
+      pendingHandoverCount.value = items.filter((i) => i.status === 'SUBMITTED').length
+    }
   } catch (e) {
     // 角标失败不影响主流程
     pendingHandoverCount.value = 0
   }
+}
+
+function goToBedSheet() {
+  uni.navigateTo({
+    url: '/pages/handover/bed-sheet'
+  })
 }
 
 function goToShiftReceive() {

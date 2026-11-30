@@ -168,6 +168,57 @@
         </view>
       </view>
     </view>
+
+    <!-- 底部常驻：责任护士直接提交本班交班 -->
+    <view class="submit-footer">
+      <button class="submit-handover-btn" @tap="openHandoverSubmitModal">
+        提交本班交班（选接班护士）
+      </button>
+    </view>
+
+    <!-- 弹窗：提交本班交班（自动关联排班下一班，支持单选/多选接班护士） -->
+    <view class="mask" v-if="showSubmitModal" @tap="showSubmitModal = false">
+      <view class="modal-panel" @tap.stop>
+        <view class="m-head">
+          <text class="m-title">提交本班交班</text>
+          <text class="m-close" @tap="showSubmitModal = false">✕</text>
+        </view>
+        <view class="submit-meta-tip">
+          班次：{{ currentShiftLabel }} · {{ dateStr }}（提交时自动汇总本页全部逐床活页记录）
+        </view>
+
+        <view class="sub-label">
+          选择下一班接班护士（可多选，已按排班表自动预选）*
+        </view>
+        <view class="nurse-pick-grid" v-if="wardNurses.length > 0">
+          <view
+            v-for="n in wardNurses"
+            :key="n.id"
+            :class="['nurse-pick-chip', selectedReceiverIds.includes(n.id) ? 'active' : '']"
+            @tap="toggleReceiver(n.id)"
+          >
+            <text>{{ n.realName }}</text>
+            <text v-if="recommendedNextIds.includes(n.id)" class="rec-tag">排班</text>
+          </view>
+        </view>
+        <view v-else class="muted" style="margin-bottom: 16rpx;">正在加载本病区在岗护士…</view>
+
+        <view class="sub-label">给接班护士的重点叮嘱（选填）</view>
+        <textarea
+          class="note-input"
+          v-model="handoverMemo"
+          placeholder="例如：12床夜间密切关注尿量；7床明晨空腹采血…"
+          maxlength="500"
+        />
+
+        <view class="m-actions">
+          <button class="btn-cancel" @tap="showSubmitModal = false">取消</button>
+          <button class="btn-ok" :loading="handoverSubmitting" @tap="confirmNurseSubmit">
+            确认提交交班
+          </button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -180,8 +231,10 @@ import {
   addBedHandoverNoteApi,
   toggleBedHandoverDoneApi,
   toggleBedHandoverStarApi,
-  deleteBedHandoverNoteApi
+  deleteBedHandoverNoteApi,
+  nurseSubmitHandoverApi
 } from '../../api/handover'
+import { getNurseOptionsApi } from '../../api/nurse'
 
 const userStore = useUserStore()
 
@@ -209,6 +262,70 @@ const onlyHighlight = ref(false)
 const sheet = ref(null)
 
 const dutyGroups = computed(() => sheet.value?.dutyGroups || [])
+const currentShiftLabel = computed(() => {
+  const hit = shiftOptions.find((s) => s.code === shiftCode.value)
+  return hit ? hit.label : shiftCode.value
+})
+
+// 责任护士直接提交交班弹窗状态
+const showSubmitModal = ref(false)
+const handoverSubmitting = ref(false)
+const wardNurses = ref([])
+const selectedReceiverIds = ref([])
+const handoverMemo = ref('')
+
+const recommendedNextIds = computed(() => {
+  const nextDuty = sheet.value?.roster?.nextDuty || []
+  return nextDuty.map((n) => Number(n.nurseId || n.id)).filter((id) => id > 0)
+})
+
+async function openHandoverSubmitModal() {
+  handoverMemo.value = ''
+  showSubmitModal.value = true
+  try {
+    const res = await getNurseOptionsApi(wardId.value)
+    wardNurses.value = Array.isArray(res) ? res : []
+  } catch (e) {
+    wardNurses.value = []
+  }
+  // 自动预选排班表里的下一班接班护士
+  selectedReceiverIds.value = [...recommendedNextIds.value]
+}
+
+function toggleReceiver(id) {
+  const idx = selectedReceiverIds.value.indexOf(id)
+  if (idx >= 0) {
+    selectedReceiverIds.value.splice(idx, 1)
+  } else {
+    selectedReceiverIds.value.push(id)
+  }
+}
+
+async function confirmNurseSubmit() {
+  if (handoverSubmitting.value) return
+  if (selectedReceiverIds.value.length === 0) {
+    uni.showToast({ title: '请至少选择一位接班护士', icon: 'none' })
+    return
+  }
+  handoverSubmitting.value = true
+  try {
+    const res = await nurseSubmitHandoverApi({
+      wardId: wardId.value,
+      shiftDate: dateStr.value,
+      shiftType: shiftCode.value,
+      memo: handoverMemo.value.trim(),
+      targetReceiverIds: selectedReceiverIds.value,
+      useBedSheet: true
+    })
+    showSubmitModal.value = false
+    const names = res?.targetReceiverNames || '接班护士'
+    uni.showToast({ title: `已提交交班，等待 ${names} 签名`, icon: 'success', duration: 2500 })
+  } catch (e) {
+    uni.showToast({ title: e?.message || '提交交班失败', icon: 'none' })
+  } finally {
+    handoverSubmitting.value = false
+  }
+}
 const filteredBeds = computed(() => {
   const list = sheet.value?.beds || []
   return onlyHighlight.value ? list.filter((b) => b.hasRedHighlight) : list
@@ -738,5 +855,75 @@ onPullDownRefresh(() => {
   background: #1677ff;
   color: #fff;
   font-size: 28rpx;
+}
+.sheet-page {
+  padding-bottom: calc(130rpx + env(safe-area-inset-bottom));
+}
+.submit-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18rpx 28rpx calc(18rpx + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.96);
+  border-top: 1rpx solid #e2e8f0;
+  box-shadow: 0 -6rpx 20rpx rgba(15, 23, 42, 0.06);
+  z-index: 90;
+}
+.submit-handover-btn {
+  width: 100%;
+  height: 84rpx;
+  line-height: 84rpx;
+  border-radius: 42rpx;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+.submit-meta-tip {
+  font-size: 23rpx;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 10rpx 14rpx;
+  border-radius: 10rpx;
+  margin-bottom: 18rpx;
+}
+.sub-label {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #1e293b;
+  margin-bottom: 12rpx;
+}
+.nurse-pick-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-bottom: 20rpx;
+  max-height: 240rpx;
+  overflow-y: auto;
+}
+.nurse-pick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 25rpx;
+  background: #f1f5f9;
+  color: #334155;
+  border: 2rpx solid #e2e8f0;
+}
+.nurse-pick-chip.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #2563eb;
+  font-weight: 600;
+}
+.rec-tag {
+  font-size: 20rpx;
+  padding: 2rpx 8rpx;
+  border-radius: 6rpx;
+  background: #dcfce7;
+  color: #15803d;
 }
 </style>
