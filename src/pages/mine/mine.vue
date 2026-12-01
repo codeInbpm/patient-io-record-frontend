@@ -91,6 +91,14 @@
         <text class="m-arrow">›</text>
       </view>
 
+      <!-- 我的排班与上下班交接（责任护士 / 护士长） -->
+      <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToSchedule">
+        <text class="m-icon">📅</text>
+        <text class="m-text highlight-blue">我的排班与上下班交接</text>
+        <text class="m-sub">同步后台 / 上一班与下一班</text>
+        <text class="m-arrow">›</text>
+      </view>
+
       <!-- 电子活页交班本（逐床黑红字 · 联动图5） -->
       <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToBedSheet">
         <text class="m-icon">📒</text>
@@ -756,6 +764,10 @@ function goToIndex() {
 
 function goToStats() {
   uni.switchTab({ url: '/pages/stats/daily' })
+}
+
+function goToSchedule() {
+  uni.navigateTo({ url: '/pages/schedule/index' })
 }
 
 function goToBedSheet() {

@@ -81,7 +81,10 @@ function normalizeSuccess(res, options) {
       handleAuthExpired(body?.message)
       throw new RequestError(body?.message || '登录已过期', { kind: 'auth', statusCode: 401 })
     }
-    throw new RequestError(`服务暂时不可用（${res.statusCode}）`, {
+    const serverMsg = body && typeof body === 'object' && body.message
+      ? body.message
+      : `服务暂时不可用（${res.statusCode}）`
+    throw new RequestError(serverMsg, {
       kind: 'server',
       statusCode: res.statusCode,
       silent: options.silent

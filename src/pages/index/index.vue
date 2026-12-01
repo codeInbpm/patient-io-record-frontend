@@ -57,8 +57,12 @@
         <text class="offline-retry">立即重试</text>
       </view>
 
-      <!-- 快捷入口金刚区：补液监护 / 活页交班本 / 接班签名 / 特殊交接本 -->
+      <!-- 快捷入口金刚区：我的排班 / 补液监护 / 活页交班本 / 接班签名 / 特殊交接本 -->
       <view class="quick-feature-bar">
+        <view class="feature-capsule schedule" @tap="goToSchedule">
+          <text class="capsule-icon">📅</text>
+          <text class="capsule-text">我的排班</text>
+        </view>
         <view class="feature-capsule" @tap="goToInfusionList">
           <text class="capsule-icon">💧</text>
           <text class="capsule-text">补液监护</text>
@@ -1198,6 +1202,13 @@ function goToSpecialHandover() {
   })
 }
 
+function goToSchedule() {
+  const wid = currentWard.value?.id ? `?wardId=${currentWard.value.id}` : ''
+  uni.navigateTo({
+    url: `/pages/schedule/index${wid}`
+  })
+}
+
 function handleCardInfusion(p) {
   if (!p.isMyDuty && !userStore.isHeadNurse) {
     uni.showModal({
@@ -2054,7 +2065,7 @@ onPullDownRefresh(async () => {
 
 .quick-feature-bar {
   display: flex;
-  gap: 16rpx;
+  gap: 10rpx;
   margin-top: 16rpx;
   padding-top: 16rpx;
   border-top: 1rpx solid rgba(255, 255, 255, 0.2);
@@ -2064,11 +2075,17 @@ onPullDownRefresh(async () => {
   position: relative;
   flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 4rpx;
   background: rgba(255, 255, 255, 0.2);
-  border-radius: 30rpx;
-  padding: 10rpx 0;
+  border-radius: 18rpx;
+  padding: 12rpx 4rpx;
+}
+
+.feature-capsule.schedule {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .feature-capsule.sign {
@@ -2097,7 +2114,7 @@ onPullDownRefresh(async () => {
 
 .capsule-icon {
   font-size: 28rpx;
-  margin-right: 8rpx;
+  margin-right: 0;
 }
 
 .capsule-text {
