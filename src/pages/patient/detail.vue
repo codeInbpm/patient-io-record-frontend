@@ -52,14 +52,17 @@
     <!-- 日期选择与导航 -->
     <view class="date-bar">
       <button class="date-nav-btn" size="mini" @tap="changeDate(-1)">前一天</button>
-      <picker mode="date" :value="currentDate" @change="onDatePick">
+      <picker mode="date" :value="currentDate" :end="todayStr" @change="onDatePick">
         <view class="current-date-picker">
           <text class="cal-icon">📅</text>
           <text class="date-text">{{ currentDate }}</text>
-          <text class="today-tag" v-if="isToday">（今日）</text>
+          <text class="today-tag" v-if="isToday">（当前周期）</text>
         </view>
       </picker>
-      <button class="date-nav-btn" size="mini" @tap="changeDate(1)">后一天</button>
+      <button class="date-nav-btn" :class="{ disabled: isToday }" :disabled="isToday" size="mini" @tap="changeDate(1)">后一天</button>
+    </view>
+    <view class="period-bar" v-if="dailyData?.periodLabel">
+      <text class="period-text">24小时统计周期：{{ dailyData.periodLabel }}</text>
     </view>
 
     <!-- 当日出入平衡大卡片 -->
@@ -153,7 +156,7 @@
             </view>
             <view class="t-remark" v-if="item.remark">备注: {{ item.remark }}</view>
           </view>
-          <view class="t-line-action">
+          <view class="t-line-action" v-if="canRecord">
             <text class="edit-btn" @tap.stop="openEdit(item)">改</text>
             <text class="del-btn" @tap.stop="handleDelete(item)">删</text>
           </view>
@@ -165,16 +168,42 @@
       </view>
     </view>
 
-    <!-- 修正记录：先建新记录再删旧记录，避免护理数据出现空档 -->
+    <!-- 原子修订记录：支持改量、时间、性状与备注，并留存修订审计 -->
     <view class="modal-mask" v-if="showEditModal" @tap="showEditModal = false">
       <view class="edit-modal" @tap.stop>
-        <text class="em-title">修正记录量</text>
+        <text class="em-title">修订记录</text>
         <text class="em-sub">{{ editItem?.itemName }} · 原 {{ editItem?.amount }} ml</text>
-        <input class="em-input" type="digit" v-model="editAmount" placeholder="输入正确量 (ml)" />
-        <text class="em-hint">保存后将替换原记录，并在留痕中记为新记录</text>
+        <view class="em-field">
+          <text class="em-label">正确量 (ml) *</text>
+          <input class="em-input" type="digit" v-model="editForm.amount" placeholder="输入正确量 (ml)" />
+        </view>
+        <view class="em-field">
+          <text class="em-label">记录时间 *</text>
+          <view class="em-time-row">
+            <picker mode="date" :value="editForm.datePart" :end="todayStr" @change="editForm.datePart = $event.detail.value">
+              <view class="em-picker">{{ editForm.datePart }}</view>
+            </picker>
+            <picker mode="time" :value="editForm.timePart" @change="editForm.timePart = $event.detail.value">
+              <view class="em-picker">{{ editForm.timePart }}</view>
+            </picker>
+          </view>
+        </view>
+        <view class="em-field" v-if="editItem?.category === 'OUTPUT'">
+          <text class="em-label">性状 / 颜色</text>
+          <input class="em-input-sm" v-model="editForm.natureOrColor" placeholder="如：淡黄色清亮" />
+        </view>
+        <view class="em-field">
+          <text class="em-label">备注</text>
+          <input class="em-input-sm" v-model="editForm.remark" placeholder="选填" />
+        </view>
+        <view class="em-field">
+          <text class="em-label">修订原因</text>
+          <input class="em-input-sm" v-model="editForm.editReason" placeholder="如：称量核对修正、时间补正" />
+        </view>
+        <text class="em-hint">原位原子修订，自动刷新统计并留存修改前后审计记录</text>
         <view class="em-actions">
           <button class="em-btn cancel" @tap="showEditModal = false">取消</button>
-          <button class="em-btn confirm" :loading="editing" @tap="submitEdit">确认修正</button>
+          <button class="em-btn confirm" :loading="editing" @tap="submitEdit">确认修订</button>
         </view>
       </view>
     </view>
@@ -213,8 +242,8 @@ import {
   deleteOutputApi,
   exportFluidRecordsExcel,
   getHistorySummariesApi,
-  recordIntakeApi,
-  recordOutputApi,
+  updateIntakeApi,
+  updateOutputApi,
   handleCorrectionRequestApi,
   rejectCorrectionRequestApi
 } from '../../api/record'
@@ -230,10 +259,18 @@ const dailyData = ref(null)
 const loadState = ref('loading')
 const trendData = ref([])
 
+const todayStr = computed(() => formatDate())
 // 修正记录
 const showEditModal = ref(false)
 const editItem = ref(null)
-const editAmount = ref('')
+const editForm = ref({
+  amount: '',
+  datePart: formatDate(),
+  timePart: '08:00',
+  natureOrColor: '',
+  remark: '',
+  editReason: ''
+})
 const editing = ref(false)
 
 const lastRecordText = computed(() => {
@@ -365,7 +402,7 @@ function handleGoRecord(type) {
 }
 
 const isToday = computed(() => {
-  return currentDate.value === formatDate()
+  return currentDate.value >= todayStr.value
 })
 
 const timelineItems = computed(() => {
@@ -413,14 +450,24 @@ async function loadTrend() {
 }
 
 function onDatePick(e) {
-  currentDate.value = e.detail.value
+  const picked = e.detail.value
+  if (picked > todayStr.value) {
+    uni.showToast({ title: '不能切换到未来日期', icon: 'none' })
+    return
+  }
+  currentDate.value = picked
   loadData()
 }
 
 function changeDate(deltaDays) {
-  const d = new Date(currentDate.value)
+  const parts = String(currentDate.value).split('-').map(Number)
+  const d = new Date(parts[0], parts[1] - 1, parts[2])
   d.setDate(d.getDate() + deltaDays)
-  currentDate.value = formatDate(d)
+  const nextDate = formatDate(d)
+  if (nextDate > todayStr.value) {
+    return
+  }
+  currentDate.value = nextDate
   loadData()
 }
 
@@ -460,8 +507,12 @@ function handleExportExcel() {
   })
 }
 
-// 删除必须选原因，便于护士长事后追溯
+// 删除必须选原因，便于护士长事后追溯；非管辖床位严禁删除
 function handleDelete(item) {
+  if (!canRecord.value) {
+    uni.showToast({ title: '仅管辖护士或护士长可删除记录', icon: 'none' })
+    return
+  }
   const reasons = ['录入错误（患者/时间不对）', '数量填错', '重复录入', '医生要求删除']
   uni.showActionSheet({
     itemList: reasons,
@@ -498,7 +549,15 @@ function openEdit(item) {
     return
   }
   editItem.value = item
-  editAmount.value = String(item.amount || '')
+  const apiTime = toApiTime(item.recordTime)
+  editForm.value = {
+    amount: String(item.amount || ''),
+    datePart: apiTime ? apiTime.substring(0, 10) : currentDate.value,
+    timePart: apiTime ? apiTime.substring(11, 16) : formatTimeOnly(new Date()),
+    natureOrColor: item.natureOrColor || '',
+    remark: item.remark || '',
+    editReason: ''
+  }
   showEditModal.value = true
 }
 
@@ -509,52 +568,48 @@ function toApiTime(value) {
 
 async function submitEdit() {
   if (!editItem.value) return
-  const amount = Number(editAmount.value)
-  if (!amount || amount <= 0) {
-    uni.showToast({ title: '请输入正确的量', icon: 'none' })
+  const amount = Number(editForm.value.amount)
+  if (!amount || amount <= 0 || amount > 10000) {
+    uni.showToast({ title: '请输入合理的量 (0~10000ml)', icon: 'none' })
     return
   }
-  if (amount === Number(editItem.value.amount)) {
-    showEditModal.value = false
+  if (editForm.value.datePart > todayStr.value) {
+    uni.showToast({ title: '记录日期不能晚于今天', icon: 'none' })
     return
   }
 
   editing.value = true
   const item = editItem.value
+  const recordTime = `${editForm.value.datePart} ${editForm.value.timePart}:00`
   try {
-    const recordTime = toApiTime(item.recordTime)
     if (item.category === 'INTAKE') {
-      await recordIntakeApi({
-        patientId: patientId.value,
-        intakeType: item.type,
-        subType: item.subType || item.type,
+      await updateIntakeApi(item.id, {
+        patientId: Number(patientId.value),
+        intakeType: item.type || 'ORAL',
+        subType: item.subType || item.type || 'CUSTOM',
         itemName: item.itemName,
         amount,
         recordTime,
-        remark: item.remark || ''
+        remark: editForm.value.remark || '',
+        editReason: editForm.value.editReason || '护士核对修订'
       })
     } else {
-      await recordOutputApi({
-        patientId: patientId.value,
-        outputType: item.type,
+      await updateOutputApi(item.id, {
+        patientId: Number(patientId.value),
+        outputType: item.type || 'URINE',
         amount,
-        natureOrColor: item.natureOrColor || '',
+        natureOrColor: editForm.value.natureOrColor || '',
         recordTime,
-        remark: item.remark || ''
+        remark: editForm.value.remark || '',
+        editReason: editForm.value.editReason || '护士核对修订'
       })
     }
-    // 新记录写入成功后再删旧记录，避免中途失败导致数据缺失
-    if (item.category === 'INTAKE') {
-      await deleteIntakeApi(item.id, '修正记录量')
-    } else {
-      await deleteOutputApi(item.id, '修正记录量')
-    }
-    uni.showToast({ title: '已修正', icon: 'success' })
+    uni.showToast({ title: '已原子修订并留痕', icon: 'success' })
     showEditModal.value = false
     loadData()
     loadTrend()
   } catch (e) {
-    console.error('修正失败', e)
+    console.error('修订失败', e)
   } finally {
     editing.value = false
   }
@@ -1185,5 +1240,54 @@ onShow(() => {
   padding: 2rpx 10rpx;
   border-radius: 6rpx;
   margin-left: 10rpx;
+}
+
+.period-bar {
+  text-align: center;
+  margin: -10rpx 0 18rpx;
+}
+.period-text {
+  font-size: 22rpx;
+  color: #595959;
+  background: #f0f5ff;
+  border: 1rpx solid #d6e4ff;
+  padding: 6rpx 18rpx;
+  border-radius: 20rpx;
+}
+.date-nav-btn.disabled {
+  opacity: 0.45;
+}
+.em-field {
+  margin-bottom: 18rpx;
+  text-align: left;
+}
+.em-label {
+  display: block;
+  font-size: 24rpx;
+  color: #595959;
+  margin-bottom: 8rpx;
+}
+.em-time-row {
+  display: flex;
+  gap: 16rpx;
+}
+.em-picker {
+  background: #fafafa;
+  border: 1rpx solid #d9d9d9;
+  border-radius: 10rpx;
+  padding: 14rpx 22rpx;
+  font-size: 26rpx;
+  color: #262626;
+}
+.em-input-sm {
+  width: 100%;
+  height: 76rpx;
+  line-height: 76rpx;
+  background: #fafafa;
+  border: 1rpx solid #d9d9d9;
+  border-radius: 10rpx;
+  padding: 0 20rpx;
+  font-size: 26rpx;
+  box-sizing: border-box;
 }
 </style>

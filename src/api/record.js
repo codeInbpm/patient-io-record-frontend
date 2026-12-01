@@ -17,6 +17,22 @@ export function recordOutputApi(data) {
   })
 }
 
+export function updateIntakeApi(recordId, data) {
+  return request({
+    url: `/v1/fluid-records/intake/${recordId}`,
+    method: 'PUT',
+    data
+  })
+}
+
+export function updateOutputApi(recordId, data) {
+  return request({
+    url: `/v1/fluid-records/output/${recordId}`,
+    method: 'PUT',
+    data
+  })
+}
+
 export function deleteIntakeApi(recordId, reason) {
   return request({
     url: `/v1/fluid-records/intake/${recordId}${reason ? '?reason=' + encodeURIComponent(reason) : ''}`,

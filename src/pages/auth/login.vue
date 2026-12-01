@@ -5,8 +5,8 @@
       <view class="logo-box">
         <text class="logo-emoji">💧</text>
       </view>
-      <text class="brand-title">出入量记录助手</text>
-      <text class="brand-subtitle">住院病患液体平衡监测与按天统计系统</text>
+      <text class="brand-title">夜婷护记</text>
+      <text class="brand-subtitle">住院病患液体平衡监测与 24h 出入量记录平台</text>
     </view>
 
     <!-- 底部操作与授权区域 -->
@@ -41,7 +41,8 @@ import { syncRoleTabBar } from '../../utils/tabbar'
 
 const userStore = useUserStore()
 const loading = ref(false)
-const isAgreed = ref(true)
+// 合规要求：协议需由用户主动勾选确认
+const isAgreed = ref(false)
 
 function toggleAgreement() {
   isAgreed.value = !isAgreed.value
@@ -102,7 +103,7 @@ async function handleLogin() {
 function showProtocol() {
   uni.showModal({
     title: '用户与临床服务规范',
-    content: '1. 本系统严格遵循临床出入量记录规范与医疗数据安全要求。\n2. 医护人员需使用医院分配的6位纯数字工号进行身份核验与绑定。\n3. 住院患者凭真实姓名、病房及床位号进行精确匹配绑定。\n4. 授权微信仅用于系统安全会话凭证同步与身份识别。',
+    content: '1. 本系统严格遵循临床出入量记录规范与医疗数据安全要求。\n2. 医护人员需使用医院分配的医护工号进行身份核验与绑定。\n3. 住院患者凭真实姓名、病区、床位号及住院号进行精确匹配绑定。\n4. 授权微信仅用于系统安全会话凭证同步与身份识别。',
     showCancel: false
   })
 }

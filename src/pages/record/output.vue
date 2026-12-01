@@ -9,11 +9,30 @@
       :output="patient.todayOutput"
       :balance="patient.todayBalance"
       :count="patient.todayRecordCount"
+      :has-prev="hasPrevBed"
+      :has-next="hasNextBed"
+      @prev="switchAdjacentBed(-1)"
+      @next="switchAdjacentBed(1)"
       @switch="goBackToWorkbench"
     />
 
     <view class="container">
       <view class="form-card">
+        <!-- 按需显隐：仅当患者档案勾选了留置管路时，自动浮出对应管路快捷切换 -->
+        <view class="tube-quick-bar" v-if="patientTubeShortcuts.length > 0">
+          <text class="tube-bar-label">该患者留置管路（点选快捷记录）：</text>
+          <view class="chips-container">
+            <view
+              class="tube-quick-chip"
+              v-for="t in patientTubeShortcuts"
+              :key="t.code"
+              @tap="applyTubeShortcut(t)"
+            >
+              🔗 {{ t.label }}
+            </view>
+          </view>
+        </view>
+
         <!-- 出量类型 -->
         <view class="category-tabs">
           <view
@@ -33,6 +52,33 @@
             @tap="switchType('GASTRO_DRAINAGE')"
           >
             胃肠减压
+          </view>
+          <view
+            :class="['tab-item', form.outputType === 'OTHER_DRAINAGE' ? 'active' : '']"
+            @tap="switchType('OTHER_DRAINAGE')"
+          >
+            其他引流
+          </view>
+          <view
+            :class="['tab-item', form.outputType === 'VOMIT_BLOOD' ? 'active' : '']"
+            @tap="switchType('VOMIT_BLOOD')"
+          >
+            呕吐/失血
+          </view>
+        </view>
+
+        <!-- 大便次数快捷辅助（可选） -->
+        <view class="form-group" v-if="form.outputType === 'STOOL'">
+          <text class="label">排便次数辅助（可选，将自动记入备注）</text>
+          <view class="chips-container">
+            <view
+              v-for="cnt in [1, 2, 3, 4]"
+              :key="cnt"
+              :class="['nature-chip', stoolCount === cnt ? 'selected' : '']"
+              @tap="stoolCount = (stoolCount === cnt ? 0 : cnt)"
+            >
+              {{ cnt === 4 ? '4次以上' : `${cnt} 次` }}
+            </view>
           </view>
         </view>
 
@@ -99,7 +145,7 @@
             <text class="quick-now" @tap="setNow">设为现在</text>
           </view>
           <view class="time-picker-row">
-            <picker mode="date" :value="recordDatePart" @change="onDateChange">
+            <picker mode="date" :value="recordDatePart" :end="todayStr" @change="onDateChange">
               <view class="picker-box">{{ recordDatePart }}</view>
             </picker>
             <picker mode="time" :value="recordTimePart" @change="onTimeChange">
@@ -136,22 +182,69 @@ import { recordOutputApi } from '../../api/record'
 import { getPatientDetailApi } from '../../api/patient'
 import { formatDate, formatTimeOnly } from '../../utils/date'
 import { getRecent, pushRecent } from '../../utils/presets'
-import { enqueueRecord } from '../../utils/offline'
+import { enqueueRecord, generateClientRequestId } from '../../utils/offline'
+import { confirmIfDuplicate, markRecentSubmit } from '../../utils/dupGuard'
 import PatientHeader from '../../components/PatientHeader.vue'
 
 const patientId = ref(null)
 const loading = ref(false)
 const sessionCount = ref(0)
+const stoolCount = ref(0)
+const todayStr = computed(() => formatDate())
+const bedQueue = ref([])
+
+const currentQueueIndex = computed(() => {
+  return bedQueue.value.findIndex(id => String(id) === String(patientId.value))
+})
+const hasPrevBed = computed(() => currentQueueIndex.value > 0)
+const hasNextBed = computed(() => currentQueueIndex.value >= 0 && currentQueueIndex.value < bedQueue.value.length - 1)
 
 const patient = ref({
   bedNo: '',
   patientName: '',
   hospitalNo: '',
+  drainageTubes: '',
   todayIntake: 0,
   todayOutput: 0,
   todayBalance: 0,
   todayRecordCount: 0
 })
+
+const TUBE_SHORTCUT_MAP = {
+  CATHER: { code: 'CATHER', label: '导尿管引流', outputType: 'URINE', remark: '留置导尿管引流' },
+  GASTRIC: { code: 'GASTRIC', label: '胃肠减压管', outputType: 'GASTRO_DRAINAGE', remark: '胃肠减压管引流' },
+  DRAINAGE: { code: 'DRAINAGE', label: '胸/腹腔引流管', outputType: 'OTHER_DRAINAGE', remark: '胸/腹腔引流管引流' }
+}
+
+const patientTubeShortcuts = computed(() => {
+  const raw = String(patient.value.drainageTubes || '').trim()
+  if (!raw) return []
+  return raw
+    .split(',')
+    .map(s => s.trim().toUpperCase())
+    .filter(code => Boolean(TUBE_SHORTCUT_MAP[code]))
+    .map(code => TUBE_SHORTCUT_MAP[code])
+})
+
+function applyTubeShortcut(t) {
+  switchType(t.outputType)
+  form.value.remark = t.remark
+}
+
+function switchAdjacentBed(delta) {
+  const idx = currentQueueIndex.value
+  const targetId = bedQueue.value[idx + delta]
+  if (!targetId) return
+  patientId.value = targetId
+  form.value.patientId = targetId
+  form.value.amount = ''
+  form.value.natureOrColor = ''
+  form.value.remark = ''
+  stoolCount.value = 0
+  sessionCount.value = 0
+  setNow()
+  loadPatient(targetId)
+}
 
 const recordDatePart = ref(formatDate())
 const recordTimePart = ref(formatTimeOnly(new Date()))
@@ -171,7 +264,9 @@ const recentList = ref([])
 const natureOptions = {
   URINE: ['淡黄色清亮', '深黄浓茶色', '洗肉水色/血尿', '混浊有沉淀'],
   STOOL: ['黄色软便', '成形硬便', '稀水便', '柏油样黑便'],
-  GASTRO_DRAINAGE: ['黄绿草绿色', '墨绿色', '咖啡色胃液', '鲜红带血']
+  GASTRO_DRAINAGE: ['黄绿草绿色', '墨绿色', '咖啡色胃液', '鲜红带血'],
+  OTHER_DRAINAGE: ['淡血性液', '淡黄色清亮', '浑浊脓性液', '鲜红血性液'],
+  VOMIT_BLOOD: ['胃内容物', '胆汁样黄绿液', '咖啡色呕吐物', '鲜红带血/失血']
 }
 
 const currentNatureTags = computed(() => natureOptions[form.value.outputType] || [])
@@ -179,12 +274,14 @@ const currentNatureTags = computed(() => natureOptions[form.value.outputType] ||
 // 出血性信号：记下来不等于处理了，得让医生知道
 const isDangerNature = computed(() => {
   const v = form.value.natureOrColor || ''
-  return v.indexOf('血尿') > -1 || v.indexOf('黑便') > -1 || v.indexOf('带血') > -1 || v.indexOf('咖啡色') > -1
+  return v.indexOf('血尿') > -1 || v.indexOf('黑便') > -1 || v.indexOf('带血') > -1 || v.indexOf('咖啡色') > -1 || v.indexOf('鲜红') > -1 || v.indexOf('失血') > -1
 })
 
 const typeLabel = computed(() => {
   if (form.value.outputType === 'STOOL') return '大便'
   if (form.value.outputType === 'GASTRO_DRAINAGE') return '胃肠减压'
+  if (form.value.outputType === 'OTHER_DRAINAGE') return '其他引流'
+  if (form.value.outputType === 'VOMIT_BLOOD') return '呕吐/失血'
   return '尿量'
 })
 
@@ -246,13 +343,19 @@ function validate() {
 
 function buildPayload() {
   const recordTime = `${recordDatePart.value} ${recordTimePart.value}:00`
+  let remark = (form.value.remark || '').trim()
+  if (form.value.outputType === 'STOOL' && stoolCount.value > 0) {
+    const cntText = stoolCount.value >= 4 ? '4次以上' : `${stoolCount.value}次`
+    remark = remark ? `${cntText} · ${remark}` : `排便 ${cntText}`
+  }
   return {
     patientId: patientId.value,
     outputType: form.value.outputType,
     amount: Number(form.value.amount),
     natureOrColor: form.value.natureOrColor,
     recordTime,
-    remark: form.value.remark
+    remark,
+    clientRequestId: generateClientRequestId()
   }
 }
 
@@ -266,11 +369,30 @@ function applyLocalSuccess(payload) {
 async function handleSubmit(continueMode) {
   if (loading.value) return
   if (!validate()) return
+  if (recordDatePart.value > todayStr.value) {
+    uni.showToast({ title: '记录日期不能晚于今天', icon: 'none' })
+    return
+  }
+
+  const ok = await confirmIfDuplicate({
+    patientId: patientId.value,
+    kind: 'output',
+    key: `${form.value.outputType}:${form.value.natureOrColor}`,
+    amount: Number(form.value.amount),
+    label: `${typeLabel.value} ${form.value.amount}ml`
+  })
+  if (!ok) return
 
   const payload = buildPayload()
   loading.value = true
   try {
     await recordOutputApi(payload)
+    markRecentSubmit({
+      patientId: patientId.value,
+      kind: 'output',
+      key: `${payload.outputType}:${payload.natureOrColor}`,
+      amount: payload.amount
+    })
     applyLocalSuccess(payload)
 
     pushRecent('output', {
@@ -320,6 +442,7 @@ async function loadPatient(pid) {
         bedNo: data.bedNo || '',
         patientName: data.patientName || '',
         hospitalNo: data.hospitalNo || '',
+        drainageTubes: data.drainageTubes || '',
         todayIntake: data.todayIntake || 0,
         todayOutput: data.todayOutput || 0,
         todayBalance: data.todayBalance || 0,
@@ -350,6 +473,10 @@ onLoad((options) => {
   }
   patientId.value = options.patientId
   form.value.patientId = options.patientId
+  try {
+    const q = uni.getStorageSync('duty_patient_queue')
+    if (Array.isArray(q)) bedQueue.value = q
+  } catch (e) {}
   loadPatient(options.patientId)
   loadRecent()
 })
@@ -375,6 +502,8 @@ onLoad((options) => {
 
 .category-tabs {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
   background: #f0f2f5;
   border-radius: 12rpx;
   padding: 6rpx;
@@ -382,13 +511,39 @@ onLoad((options) => {
 }
 
 .tab-item {
-  flex: 1;
+  flex: 1 0 18%;
   text-align: center;
-  padding: 18rpx 0;
-  font-size: 28rpx;
+  padding: 16rpx 6rpx;
+  font-size: 24rpx;
   color: #595959;
   border-radius: 10rpx;
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.tube-quick-bar {
+  background: #f0f7ff;
+  border: 1rpx solid #bae0ff;
+  border-radius: 12rpx;
+  padding: 16rpx 18rpx;
+  margin-bottom: 22rpx;
+}
+
+.tube-bar-label {
+  display: block;
+  font-size: 24rpx;
+  color: #0958d9;
+  font-weight: 500;
+  margin-bottom: 10rpx;
+}
+
+.tube-quick-chip {
+  background: #ffffff;
+  border: 1rpx solid #91caff;
+  color: #1677ff;
+  border-radius: 24rpx;
+  padding: 8rpx 20rpx;
+  font-size: 24rpx;
 }
 
 .tab-item.active {

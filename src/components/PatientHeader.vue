@@ -6,8 +6,12 @@
         <text class="ph-name">{{ patientName || '未获取到患者' }}</text>
         <text class="ph-no" v-if="hospitalNo">住院号 {{ hospitalNo }}</text>
       </view>
-      <view class="ph-switch" @tap="$emit('switch')">
-        <text>换人</text>
+      <view class="ph-nav-group">
+        <view v-if="hasPrev" class="ph-nav-btn" @tap="$emit('prev')">‹ 上床</view>
+        <view v-if="hasNext" class="ph-nav-btn" @tap="$emit('next')">下床 ›</view>
+        <view class="ph-switch" @tap="$emit('switch')">
+          <text>换人</text>
+        </view>
       </view>
     </view>
 
@@ -43,10 +47,12 @@ defineProps({
   output: { type: [Number, String], default: 0 },
   balance: { type: [Number, String], default: 0 },
   count: { type: [Number, String], default: null },
-  showStats: { type: Boolean, default: true }
+  showStats: { type: Boolean, default: true },
+  hasPrev: { type: Boolean, default: false },
+  hasNext: { type: Boolean, default: false }
 })
 
-defineEmits(['switch'])
+defineEmits(['switch', 'prev', 'next'])
 </script>
 
 <style>
@@ -96,14 +102,30 @@ defineEmits(['switch'])
   margin-top: 4rpx;
 }
 
+.ph-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.ph-nav-btn {
+  font-size: 24rpx;
+  color: #1677ff;
+  border: 1px solid #d6e4ff;
+  background: #f5f9ff;
+  border-radius: 24rpx;
+  padding: 6rpx 16rpx;
+}
+
 .ph-switch {
   flex-shrink: 0;
-  font-size: 26rpx;
+  font-size: 24rpx;
   color: #1677ff;
   border: 1px solid #91caff;
   background: #f0f7ff;
   border-radius: 28rpx;
-  padding: 8rpx 24rpx;
+  padding: 6rpx 18rpx;
 }
 
 .ph-stats {

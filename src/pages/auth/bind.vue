@@ -28,10 +28,14 @@
         请选择您所在的医疗机构与科室，并输入分配的 <text class="highlight">医护工号</text>。
       </view>
 
-      <!-- 医院下拉筛选 -->
+      <!-- 医院筛选（超过5家自动支持关键词搜索弹窗） -->
       <view class="input-group">
         <text class="label">所属医院 *</text>
-        <picker :range="hospitalList" range-key="hospitalName" @change="onHospitalPick">
+        <view v-if="hospitalList.length > 5" class="picker-input" @tap="openHospitalSearchModal">
+          <text>{{ selectedHospital?.hospitalName || '点击搜索并选择所在医院' }}</text>
+          <text class="arrow">🔍</text>
+        </view>
+        <picker v-else :range="hospitalList" range-key="hospitalName" @change="onHospitalPick">
           <view class="picker-input">
             {{ selectedHospital?.hospitalName || '点击选择所在医院' }}
             <text class="arrow">▼</text>
@@ -78,48 +82,61 @@
     <!-- 患者/家属绑定表单 -->
     <view class="form-card" v-if="activeTab === 'patient'">
       <view class="form-desc">
-        填写住院时的姓名、病区和床位号，核对无误就能开始记录。
+        请选择住院医院、病区与床位号，并核对腕带上的真实姓名与住院号（支持填完整号或后4位）。
       </view>
 
-      <!-- 1. 真实姓名 -->
+      <!-- 0. 所属医院 -->
       <view class="input-group">
-        <text class="label">真实姓名 *</text>
-        <input class="input" v-model="patientForm.patientName" placeholder="如：李建国" placeholder-class="input-placeholder" />
+        <text class="label">所在医院 *</text>
+        <view v-if="hospitalList.length > 5" class="picker-input" @tap="openHospitalSearchModal('patient')">
+          <text>{{ selectedPatientHospital?.hospitalName || '点击搜索并选择所在医院' }}</text>
+          <text class="arrow">🔍</text>
+        </view>
+        <picker v-else :range="hospitalList" range-key="hospitalName" @change="onPatientHospitalPick">
+          <view class="picker-input">
+            {{ selectedPatientHospital?.hospitalName || '请选择住院医院' }}
+            <text class="arrow">▼</text>
+          </view>
+        </picker>
       </view>
 
-      <!-- 2. 所属楼宇/病区（已启用） -->
+      <!-- 1. 所属楼宇/病区（脱敏列表） -->
       <view class="input-group">
         <text class="label">住在哪个病区 *</text>
         <picker :range="wardList" range-key="displayLabel" @change="onWardPick">
           <view class="picker-input">
-            {{ selectedWardName || '请手动选择住院病区' }}
+            {{ selectedWardName || (wardList.length > 0 ? '请手动选择住院病区' : '请先选择所在医院') }}
             <text class="arrow">▼</text>
           </view>
         </picker>
       </view>
 
-      <!-- 3. 床位号 (下拉选择) -->
+      <!-- 2. 床位号 (脱敏下拉选择，严禁暴露其他患者姓名) -->
       <view class="input-group">
         <text class="label">几号床 *</text>
         <picker :range="bedList" range-key="displayLabel" @change="onBedPick">
           <view class="picker-input">
-            {{ selectedBedName || (bedList.length > 0 ? '点击下拉选择床位号' : '当前病区暂无床位') }}
+            {{ selectedBedName || (bedList.length > 0 ? '点击下拉选择床位号' : '请先选择病区') }}
             <text class="arrow">▼</text>
           </view>
         </picker>
       </view>
 
-      <!-- 二次核对：绑定到别人的床位是最高风险操作，必须回显患者姓名 -->
-      <view class="bed-confirm" v-if="selectedBed">
-        <text class="bc-label">请核对床位患者</text>
-        <text class="bc-val">{{ selectedBed.bedNo }} · {{ selectedBed.patientName || '空床（无在院患者）' }}</text>
-        <text class="bc-hint" v-if="!selectedBed.patientName">该床位当前没有在院患者，请确认床位号是否正确</text>
+      <!-- 3. 真实姓名 -->
+      <view class="input-group">
+        <text class="label">患者真实姓名 *</text>
+        <input class="input" v-model="patientForm.patientName" placeholder="请填写住院登记的真实姓名" placeholder-class="input-placeholder" />
       </view>
 
-      <!-- 4. 住院号 (手动输入) -->
+      <!-- 4. 住院号 (完整号或后4位) -->
       <view class="input-group">
-        <text class="label">住院号 (手动输入) *</text>
-        <input class="input" v-model="patientForm.hospitalNo" placeholder="如：ZY202611001" placeholder-class="input-placeholder" />
+        <text class="label">住院号（完整号或后4位）*</text>
+        <input class="input" v-model="patientForm.hospitalNo" placeholder="如：ZY202611001 或只填后4位 1001" placeholder-class="input-placeholder" />
+      </view>
+
+      <view class="bed-confirm">
+        <text class="bc-label">🔒 隐私保护核验</text>
+        <text class="bc-hint">系统将在后台严格比对您填写的医院、病区、床位、姓名与住院号（完整号/后4位），全部一致后方可绑定。</text>
       </view>
 
       <view class="preset-tip" v-if="showDemo">
@@ -133,16 +150,43 @@
         核验病患身份并登录
       </button>
     </view>
+
+    <!-- 多租户医院搜索弹窗（医院数 > 5 时启用） -->
+    <view class="hosp-modal-mask" v-if="showHospitalModal" @tap="showHospitalModal = false">
+      <view class="hosp-modal" @tap.stop>
+        <view class="hm-head">
+          <text class="hm-title">选择所属医院</text>
+          <text class="hm-close" @tap="showHospitalModal = false">✕</text>
+        </view>
+        <input
+          class="hm-search"
+          v-model="hospitalSearchKeyword"
+          placeholder="输入医院名称关键词快速筛选..."
+          placeholder-class="input-placeholder"
+        />
+        <scroll-view scroll-y class="hm-list">
+          <view
+            v-for="h in filteredHospitalList"
+            :key="h.id"
+            :class="['hm-item', selectedHospital?.id === h.id ? 'active' : '']"
+            @tap="selectHospitalItem(h)"
+          >
+            <text>{{ h.hospitalName }}</text>
+            <text v-if="selectedHospital?.id === h.id" class="hm-check">✓</text>
+          </view>
+          <view class="hm-empty" v-if="filteredHospitalList.length === 0">未找到匹配的医院</view>
+        </scroll-view>
+      </view>
+    </view>
   </view>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
 import { useUserStore } from '../../stores/user'
 import { bindNurseApi, bindPatientApi } from '../../api/auth'
-import { getWardsApi } from '../../api/ward'
-import { getHospitalsApi } from '../../api/dict'
-import { getBedMatrixApi } from '../../api/bed'
+import { getHospitalsApi, getPublicWardsApi, getPublicBedsApi } from '../../api/dict'
 import { syncRoleTabBar } from '../../utils/tabbar'
 import { SHOW_DEMO } from '../../config'
 
@@ -151,12 +195,49 @@ const userStore = useUserStore()
 const showDemo = SHOW_DEMO
 const activeTab = ref('nurse')
 const loading = ref(false)
+// 预留床头码扫码参数（hospitalId / wardId / bedId / bedNo）
+const qrParams = ref({})
 
 // 医院与科室字典
 const hospitalList = ref([])
 const currentDeptList = ref([])
 const selectedHospital = ref(null)
 const selectedDept = ref(null)
+const selectedPatientHospital = ref(null)
+const showHospitalModal = ref(false)
+const hospitalSearchTarget = ref('nurse') // 'nurse' | 'patient'
+const hospitalSearchKeyword = ref('')
+
+const filteredHospitalList = computed(() => {
+  const kw = (hospitalSearchKeyword.value || '').trim().toLowerCase()
+  if (!kw) return hospitalList.value
+  return hospitalList.value.filter(h => (h.hospitalName || '').toLowerCase().includes(kw))
+})
+
+function openHospitalSearchModal(target = 'nurse') {
+  hospitalSearchTarget.value = target
+  hospitalSearchKeyword.value = ''
+  showHospitalModal.value = true
+}
+
+async function selectHospitalItem(h) {
+  if (!h) return
+  showHospitalModal.value = false
+  if (hospitalSearchTarget.value === 'patient') {
+    await applyPatientHospital(h)
+    return
+  }
+  selectedHospital.value = h
+  nurseForm.value.hospitalId = h.id
+  currentDeptList.value = h.departments || []
+  if (currentDeptList.value.length > 0) {
+    selectedDept.value = currentDeptList.value[0]
+    nurseForm.value.deptId = selectedDept.value.id
+  } else {
+    selectedDept.value = null
+    nurseForm.value.deptId = null
+  }
+}
 
 const nurseForm = ref({
   jobNumber: '',
@@ -165,6 +246,7 @@ const nurseForm = ref({
 })
 
 const patientForm = ref({
+  hospitalId: null,
   patientName: '',
   wardId: null,
   bedNo: '',
@@ -178,6 +260,27 @@ const bedList = ref([])
 const selectedBedName = ref('')
 const selectedBed = ref(null)
 
+async function applyPatientHospital(h) {
+  if (!h) return
+  selectedPatientHospital.value = h
+  patientForm.value.hospitalId = h.id
+  patientForm.value.wardId = null
+  selectedWardName.value = ''
+  bedList.value = []
+  patientForm.value.bedNo = ''
+  patientForm.value.bedId = null
+  selectedBedName.value = ''
+  selectedBed.value = null
+  await loadWards(h.id)
+}
+
+async function onPatientHospitalPick(e) {
+  const h = hospitalList.value[e.detail.value]
+  if (h) {
+    await applyPatientHospital(h)
+  }
+}
+
 async function loadDicts() {
   try {
     const list = await getHospitalsApi()
@@ -189,6 +292,35 @@ async function loadDicts() {
       if (currentDeptList.value.length > 0) {
         selectedDept.value = currentDeptList.value[0]
         nurseForm.value.deptId = selectedDept.value.id
+      }
+      // 若携带床头二维码 hospitalId，则优先匹配；否则单医院场景自动选中第一家便于选择病区
+      const qrHospId = qrParams.value.hospitalId
+      const targetPatientHosp = qrHospId
+        ? hospitalList.value.find(h => String(h.id) === String(qrHospId))
+        : (hospitalList.value.length === 1 ? hospitalList.value[0] : null)
+      if (targetPatientHosp) {
+        await applyPatientHospital(targetPatientHosp)
+        // 如果扫码带了 wardId / bedId，自动回填
+        if (qrParams.value.wardId) {
+          const targetWard = wardList.value.find(w => String(w.id) === String(qrParams.value.wardId))
+          if (targetWard) {
+            patientForm.value.wardId = targetWard.id
+            selectedWardName.value = targetWard.displayLabel
+            await loadBedsForWard(targetWard.id)
+            if (qrParams.value.bedId || qrParams.value.bedNo) {
+              const targetBed = bedList.value.find(b =>
+                (qrParams.value.bedId && String(b.id) === String(qrParams.value.bedId)) ||
+                (qrParams.value.bedNo && b.bedNo === qrParams.value.bedNo)
+              )
+              if (targetBed) {
+                patientForm.value.bedNo = targetBed.bedNo
+                patientForm.value.bedId = targetBed.id
+                selectedBedName.value = targetBed.displayLabel
+                selectedBed.value = targetBed
+              }
+            }
+          }
+        }
       }
     }
   } catch (e) {
@@ -226,34 +358,33 @@ function fillDemoNurse(jobNo) {
   nurseForm.value.jobNumber = jobNo
 }
 
-async function loadWards() {
+async function loadWards(hospitalId) {
+  if (!hospitalId) {
+    wardList.value = []
+    return
+  }
   try {
-    const list = await getWardsApi({ status: 1 })
-    // 只取已启用的病区
-    const activeList = (list || []).filter(w => w.status === undefined || w.status === 1)
-    wardList.value = activeList.map(w => ({
+    // T2-01: 调用脱敏公开病区接口，严禁绕过多租户拉全平台病区
+    const list = await getPublicWardsApi(hospitalId)
+    wardList.value = (list || []).map(w => ({
       ...w,
       displayLabel: `${w.wardName}${w.building ? ' (' + w.building + ')' : ''}`
     }))
-    // 不做任何默认选中：床位必须由用户亲自确认，避免绑到别人床位
   } catch (e) {
     console.error('加载病区失败', e)
-    uni.showToast({ title: '病区列表加载失败，请下拉重试', icon: 'none' })
+    uni.showToast({ title: '病区列表加载失败，请重试', icon: 'none' })
   }
 }
 
 async function loadBedsForWard(wardId) {
   try {
-    // 用床位矩阵接口，能同时拿到在床患者姓名用于核对
-    const beds = await getBedMatrixApi(wardId)
+    // T2-01: 调用脱敏公开床位接口，仅返回房间号与床位号，绝不泄露在院患者真实姓名
+    const beds = await getPublicBedsApi(wardId)
     bedList.value = (beds || []).map(b => ({
-      id: b.bedId,
+      id: b.id,
       bedNo: b.bedNo,
       roomNo: b.roomNo,
-      patientId: b.patientId,
-      patientName: b.patientName,
-      status: b.status,
-      displayLabel: `${b.roomNo ? b.roomNo + ' · ' : ''}${b.bedNo}${b.patientName ? ' · ' + b.patientName : ''}`
+      displayLabel: `${b.roomNo ? b.roomNo + ' · ' : ''}${b.bedNo}`
     }))
     // 换病区后清空已选床位，强制重新确认
     patientForm.value.bedNo = ''
@@ -295,6 +426,9 @@ function onBedPick(e) {
 async function fillDemoPatient(name, wardId, bedNo, hospitalNo) {
   patientForm.value.patientName = name
   patientForm.value.hospitalNo = hospitalNo
+  if (!patientForm.value.hospitalId && hospitalList.value.length > 0) {
+    await applyPatientHospital(hospitalList.value[0])
+  }
 
   // 1. 匹配病区
   const targetWard = wardList.value.find(w => w.id === wardId || w.wardName.includes('7#19B'))
@@ -310,6 +444,7 @@ async function fillDemoPatient(name, wardId, bedNo, hospitalNo) {
     patientForm.value.bedNo = targetBed.bedNo
     patientForm.value.bedId = targetBed.id
     selectedBedName.value = targetBed.displayLabel
+    selectedBed.value = targetBed
   } else {
     patientForm.value.bedNo = bedNo
     selectedBedName.value = bedNo
@@ -344,8 +479,8 @@ async function handleNurseBind() {
 }
 
 async function handlePatientBind() {
-  if (!patientForm.value.patientName.trim()) {
-    uni.showToast({ title: '请输入真实姓名', icon: 'none' })
+  if (!patientForm.value.hospitalId) {
+    uni.showToast({ title: '请选择所在医院', icon: 'none' })
     return
   }
   if (!patientForm.value.wardId) {
@@ -356,20 +491,13 @@ async function handlePatientBind() {
     uni.showToast({ title: '请选择床位号', icon: 'none' })
     return
   }
-  if (!patientForm.value.hospitalNo || !patientForm.value.hospitalNo.trim()) {
-    uni.showToast({ title: '请输入住院号', icon: 'none' })
+  if (!patientForm.value.patientName.trim()) {
+    uni.showToast({ title: '请输入真实姓名', icon: 'none' })
     return
   }
-  if (selectedBed.value && !selectedBed.value.patientName) {
-    uni.showModal({
-      title: '床位无在院患者',
-      content: `【${selectedBed.value.bedNo}】当前没有在院患者，请确认床位号是否选错。`,
-      confirmText: '仍然继续',
-      cancelText: '重新选择',
-      success: (res) => {
-        if (res.confirm) doPatientBind()
-      }
-    })
+  const hospNo = (patientForm.value.hospitalNo || '').trim()
+  if (hospNo.length < 4) {
+    uni.showToast({ title: '请输入完整住院号或至少后4位', icon: 'none' })
     return
   }
 
@@ -380,6 +508,7 @@ async function doPatientBind() {
   loading.value = true
   try {
     const res = await bindPatientApi({
+      hospitalId: patientForm.value.hospitalId,
       patientName: patientForm.value.patientName.trim(),
       wardId: patientForm.value.wardId,
       bedNo: patientForm.value.bedNo.trim(),
@@ -399,9 +528,20 @@ async function doPatientBind() {
   }
 }
 
+onLoad((options) => {
+  if (options && (options.hospitalId || options.wardId || options.bedId || options.tab === 'patient')) {
+    activeTab.value = 'patient'
+    qrParams.value = {
+      hospitalId: options.hospitalId,
+      wardId: options.wardId,
+      bedId: options.bedId,
+      bedNo: options.bedNo ? decodeURIComponent(options.bedNo) : ''
+    }
+  }
+})
+
 onMounted(async () => {
   loadDicts()
-  loadWards()
   if (!userStore.token) {
     try {
       await userStore.loginWithWechat()
@@ -602,5 +742,77 @@ onMounted(async () => {
 
 .patient-btn {
   background-color: #52c41a;
+}
+
+.hosp-modal-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 999;
+  display: flex;
+  align-items: flex-end;
+}
+.hosp-modal {
+  width: 100%;
+  background: #ffffff;
+  border-radius: 24rpx 24rpx 0 0;
+  padding: 28rpx 30rpx 44rpx;
+  box-sizing: border-box;
+}
+.hm-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20rpx;
+}
+.hm-title {
+  font-size: 32rpx;
+  font-weight: bold;
+  color: #1f2329;
+}
+.hm-close {
+  font-size: 34rpx;
+  color: #8c8c8c;
+  padding: 8rpx;
+}
+.hm-search {
+  width: 100%;
+  height: 80rpx;
+  background: #f5f7fa;
+  border: 1rpx solid #d9d9d9;
+  border-radius: 12rpx;
+  padding: 0 24rpx;
+  font-size: 28rpx;
+  box-sizing: border-box;
+  margin-bottom: 16rpx;
+}
+.hm-list {
+  max-height: 520rpx;
+}
+.hm-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24rpx 16rpx;
+  border-bottom: 1rpx solid #f0f0f0;
+  font-size: 28rpx;
+  color: #262626;
+}
+.hm-item.active {
+  color: #1677ff;
+  font-weight: bold;
+  background: #f0f7ff;
+}
+.hm-check {
+  color: #1677ff;
+}
+.hm-empty {
+  text-align: center;
+  color: #8c8c8c;
+  padding: 40rpx 0;
+  font-size: 26rpx;
 }
 </style>

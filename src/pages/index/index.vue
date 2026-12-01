@@ -51,10 +51,12 @@
         <text class="correction-action">去处理 ›</text>
       </view>
 
-      <!-- 弱网离线队列：让护士知道记录没有丢 -->
-      <view class="offline-bar" v-if="offlinePending > 0" @tap="retryOffline">
-        <text class="offline-text">📶 {{ offlinePending }} 条记录待同步</text>
-        <text class="offline-retry">立即重试</text>
+      <!-- 弱网离线队列：让护士知道记录没有丢，支持查看失败原因与手动补传 -->
+      <view class="offline-bar" v-if="offlinePending > 0" @tap="openOfflineModal">
+        <text class="offline-text">
+          📶 {{ offlinePending }} 条离线记录待处理{{ offlineFailed > 0 ? `（含 ${offlineFailed} 条失败）` : '' }}
+        </text>
+        <text class="offline-retry">查看/同步 ›</text>
       </view>
 
       <!-- 快捷入口金刚区：我的排班 / 补液监护 / 活页交班本 / 接班签名 / 特殊交接本 -->
@@ -102,7 +104,7 @@
         <text class="duty-text" v-if="myDutyBedNos.length > 0">
           已认领 <text class="duty-num">{{ myDutyBedNos.length }}</text> 床
         </text>
-        <text class="duty-text empty" v-else>⚠️ 暂未认领管辖床位，请点击右侧选择床位</text>
+        <text class="duty-text empty" v-else>⚠️ 暂未认领床位，请点击右侧选择</text>
       </view>
       <view class="duty-bar-btns">
         <button class="duty-manage-btn" size="mini" @tap="openDutyBedModal">
@@ -167,6 +169,7 @@
           <view class="status-tags">
             <text class="tag duty" v-if="p.isMyDuty">在管责任</text>
             <text class="tag readonly" v-else-if="!userStore.isHeadNurse">仅查阅</text>
+            <text class="tag non-io" v-if="p.needIoRecord === 0">非出入量监测</text>
             <text class="tag bound" v-if="p.isBound">已绑微信</text>
             <text class="tag alert" v-if="p.isAbnormal">异常报警</text>
           </view>
@@ -327,195 +330,41 @@
       </view>
     </view>
 
-    <!-- 录入住院病患档案弹窗（所有护士可用，与后台完全一致） -->
-    <view class="modal-mask" v-if="showAddPatientModal" @tap="showAddPatientModal = false">
-      <view class="patient-modal-box" @tap.stop>
-        <view class="patient-modal-header">
-          <text class="patient-modal-title">📝 录入住院病患档案</text>
-          <text class="patient-modal-close" @tap="showAddPatientModal = false">✕</text>
+    <!-- 公共建档弹窗组件（T1-09 与个人中心复用） -->
+    <PatientCreateModal
+      v-model:visible="showAddPatientModal"
+      :default-ward-id="currentWard?.id"
+      :wards="wardList"
+      @saved="onPatientModalSaved"
+    />
+
+    <!-- 离线待同步队列详情弹窗（T1-02：绝不静默丢数据，支持查看失败原因与人工重试/放弃） -->
+    <view class="modal-mask" v-if="showOfflineModal" @tap="showOfflineModal = false">
+      <view class="correction-modal" @tap.stop>
+        <view class="cm-head">
+          <text class="cm-title">离线待同步记录 ({{ offlineQueueList.length }})</text>
+          <text class="cm-close" @tap="showOfflineModal = false">✕</text>
         </view>
-
-        <scroll-view scroll-y class="patient-modal-scroll">
-          <!-- 1. 住院号与病患姓名 -->
-          <view class="form-row-2">
-            <view class="form-group flex-1">
-              <text class="form-label required">住院号 *</text>
-              <input class="form-input" v-model="formPatient.hospitalNo" placeholder="如：ZY202611003" />
+        <view class="cm-tip">弱网或登录过期时记录会暂存在本机，带幂等保护不会重复入库。</view>
+        <scroll-view scroll-y class="cm-body">
+          <view class="cm-item" v-for="q in offlineQueueList" :key="q.id">
+            <view class="cm-line1">
+              <text class="cm-bed">{{ q.type === 'intake' ? '入量' : '出量' }}</text>
+              <text class="cm-name">{{ q.label || '离线记录' }}</text>
+              <text :class="['cm-time', q.status === 'failed' ? 'text-danger' : '']">
+                {{ q.status === 'failed' ? '同步失败' : '待补传' }}
+              </text>
             </view>
-            <view class="form-group flex-1 ml-16">
-              <text class="form-label required">病患姓名 *</text>
-              <input class="form-input" v-model="formPatient.patientName" placeholder="如：张三" />
-            </view>
-          </view>
-
-          <!-- 2. 性别与年龄 -->
-          <view class="form-row-2 mt-16">
-            <view class="form-group flex-1">
-              <text class="form-label">性别</text>
-              <view class="gender-radio-group">
-                <view 
-                  :class="['gender-btn', formPatient.gender === 1 ? 'active' : '']"
-                  @tap="formPatient.gender = 1"
-                >
-                  <text class="radio-dot"></text>
-                  <text>男</text>
-                </view>
-                <view 
-                  :class="['gender-btn', formPatient.gender === 2 ? 'active' : '']"
-                  @tap="formPatient.gender = 2"
-                >
-                  <text class="radio-dot"></text>
-                  <text>女</text>
-                </view>
-              </view>
-            </view>
-            <view class="form-group flex-1 ml-16">
-              <text class="form-label">年龄</text>
-              <view class="age-stepper">
-                <view class="step-btn" @tap="formPatient.age = Math.max(0, Number(formPatient.age || 0) - 1)">-</view>
-                <input class="age-input" type="number" v-model="formPatient.age" />
-                <view class="step-btn" @tap="formPatient.age = Math.min(120, Number(formPatient.age || 0) + 1)">+</view>
-              </view>
+            <view class="cm-reason strong" v-if="q.errorMsg">原因：{{ q.errorMsg }}</view>
+            <view class="cm-actions">
+              <text class="cm-btn ghost" @tap="discardOfflineItem(q.id)">人工放弃</text>
             </view>
           </view>
-
-          <!-- 3. 群体类别与入院方式 -->
-          <view class="form-row-2 mt-16">
-            <view class="form-group flex-1">
-              <text class="form-label">群体类别</text>
-              <picker 
-                :range="patientTypeOptions" 
-                range-key="label" 
-                :value="patientTypeIndex" 
-                @change="onPatientTypePick"
-              >
-                <view class="form-picker-box">
-                  <text>{{ currentPatientTypeLabel }}</text>
-                  <text class="picker-arrow">▼</text>
-                </view>
-              </picker>
-            </view>
-            <view class="form-group flex-1 ml-16">
-              <text class="form-label">入院方式</text>
-              <picker 
-                :range="admissionTypeOptions" 
-                range-key="label" 
-                :value="admissionTypeIndex" 
-                @change="onAdmissionTypePick"
-              >
-                <view class="form-picker-box">
-                  <text>{{ currentAdmissionTypeLabel }}</text>
-                  <text class="picker-arrow">▼</text>
-                </view>
-              </picker>
-            </view>
-          </view>
-
-          <!-- 4. 所属病区与所在床位 -->
-          <view class="form-row-2 mt-16">
-            <view class="form-group flex-1">
-              <text class="form-label required">所属病区 *</text>
-              <picker 
-                :range="wardList" 
-                range-key="wardName" 
-                :value="currentWardPickerIndex" 
-                @change="onFormWardPick"
-              >
-                <view class="form-picker-box">
-                  <text class="ellipsis-text">{{ currentWardPickerLabel }}</text>
-                  <text class="picker-arrow">▼</text>
-                </view>
-              </picker>
-            </view>
-            <view class="form-group flex-1 ml-16">
-              <text class="form-label required">所在床位 *</text>
-              <picker 
-                :range="availableBeds" 
-                range-key="bedNo" 
-                :value="currentBedPickerIndex" 
-                @change="onBedPick"
-              >
-                <view class="form-picker-box">
-                  <text class="ellipsis-text" :class="!selectedBed ? 'placeholder-color' : ''">
-                    {{ selectedBed ? selectedBed.bedNo : (availableBeds.length > 0 ? '选择空床' : '无可用空床') }}
-                  </text>
-                  <text class="picker-arrow">▼</text>
-                </view>
-              </picker>
-            </view>
-          </view>
-
-          <!-- 5. 护理级别与测出入量医嘱 -->
-          <view class="form-row-2 mt-16">
-            <view class="form-group flex-1">
-              <text class="form-label">护理级别</text>
-              <picker 
-                :range="nursingLevelOptions" 
-                range-key="label" 
-                :value="nursingLevelIndex" 
-                @change="onNursingLevelPick"
-              >
-                <view class="form-picker-box">
-                  <text>{{ currentNursingLevelLabel }}</text>
-                  <text class="picker-arrow">▼</text>
-                </view>
-              </picker>
-            </view>
-            <view class="form-group flex-1 ml-16">
-              <text class="form-label">测出入量医嘱</text>
-              <view class="switch-row">
-                <text :class="['switch-label-text', !formPatient.needIoRecordBool ? 'active' : '']">不测</text>
-                <switch 
-                  :checked="formPatient.needIoRecordBool" 
-                  color="#1677ff" 
-                  @change="formPatient.needIoRecordBool = $event.detail.value" 
-                />
-                <text :class="['switch-label-text', formPatient.needIoRecordBool ? 'active' : '']">开启监测</text>
-              </view>
-            </view>
-          </view>
-
-          <!-- 6. 留置管路 -->
-          <view class="form-group mt-16">
-            <text class="form-label">留置管路</text>
-            <view class="tubes-checkbox-row">
-              <view 
-                v-for="t in drainageTubeOptions" 
-                :key="t.value"
-                :class="['tube-chip', selectedTubes.includes(t.value) ? 'active' : '']"
-                @tap="toggleTube(t.value)"
-              >
-                <text class="chip-checkbox">{{ selectedTubes.includes(t.value) ? '✓' : '' }}</text>
-                <text class="chip-text">{{ t.label }}</text>
-              </view>
-            </view>
-          </view>
-
-          <!-- 7. 入院日期 -->
-          <view class="form-group mt-16">
-            <text class="form-label required">入院日期 *</text>
-            <picker mode="date" :value="formPatient.admissionDate" @change="formPatient.admissionDate = $event.detail.value">
-              <view class="form-picker-box">
-                <text>📅 {{ formPatient.admissionDate }}</text>
-                <text class="picker-arrow">▼</text>
-              </view>
-            </picker>
-          </view>
-
-          <!-- 8. 临床诊断 -->
-          <view class="form-group mt-16">
-            <text class="form-label">临床诊断</text>
-            <textarea 
-              class="form-textarea" 
-              v-model="formPatient.diagnosis" 
-              placeholder="如：胃癌术后、胆囊结石伴急性胆囊炎" 
-            />
-          </view>
+          <view class="cm-empty" v-if="offlineQueueList.length === 0">队列已清空</view>
         </scroll-view>
-
-        <view class="patient-modal-footer">
-          <button class="p-btn cancel" @tap="showAddPatientModal = false">取消</button>
-          <button class="p-btn confirm" :loading="isPatientSaving" @tap="handleAddPatient">保存</button>
+        <view class="modal-actions" style="padding: 16rpx 24rpx 24rpx;">
+          <button class="m-btn cancel" @tap="showOfflineModal = false">关闭</button>
+          <button class="m-btn confirm" type="primary" @tap="retryOffline">全部重试同步</button>
         </view>
       </view>
     </view>
@@ -677,9 +526,10 @@ import { getCorrectionRequestsApi, handleCorrectionRequestApi, rejectCorrectionR
 import { getShiftHandoverPendingApi } from '../../api/handover'
 import { formatDate, formatSinceLastRecord } from '../../utils/date'
 import { syncRoleTabBar } from '../../utils/tabbar'
-import { queueCount, flushQueue } from '../../utils/offline'
+import { queueCount, failedQueueCount, getQueue, discardQueueItem, retryAllFailed, flushQueue } from '../../utils/offline'
 import CustomTabBar from '../../components/CustomTabBar.vue'
 import StateView from '../../components/StateView.vue'
+import PatientCreateModal from '../../components/PatientCreateModal.vue'
 
 const userStore = useUserStore()
 const wardList = ref([])
@@ -691,6 +541,36 @@ const patientList = ref([])
 const patientFilterScope = ref('my') // 护士默认聚焦在“我管辖的”
 const loadState = ref('loading') // loading | error | ready
 const offlinePending = ref(queueCount())
+const offlineFailed = ref(failedQueueCount())
+const showOfflineModal = ref(false)
+const offlineQueueList = ref([])
+
+function syncOfflineMeta() {
+  offlineQueueList.value = getQueue()
+  offlinePending.value = queueCount()
+  offlineFailed.value = failedQueueCount()
+}
+
+function openOfflineModal() {
+  syncOfflineMeta()
+  showOfflineModal.value = true
+}
+
+function discardOfflineItem(id) {
+  uni.showModal({
+    title: '确认放弃该条离线记录？',
+    content: '放弃后将从本机移除，不会再尝试同步。',
+    confirmColor: '#ff4d4f',
+    success: (res) => {
+      if (!res.confirm) return
+      discardQueueItem(id)
+      syncOfflineMeta()
+      if (offlinePending.value === 0) {
+        showOfflineModal.value = false
+      }
+    }
+  })
+}
 
 // 患者反馈「记错了」的待核对列表
 const correctionList = ref([])
@@ -794,9 +674,12 @@ async function goFixCorrection(item) {
 
 async function retryOffline() {
   uni.showLoading({ title: '正在补传…' })
-  await flushQueue()
+  await retryAllFailed()
   uni.hideLoading()
-  offlinePending.value = queueCount()
+  syncOfflineMeta()
+  if (offlinePending.value === 0) {
+    showOfflineModal.value = false
+  }
   await reloadCurrentWard()
 }
 
@@ -879,6 +762,9 @@ function toggleMissedFilter() {
 }
 
 function recordPulseText(p) {
+  if (p.needIoRecord === 0) {
+    return `未开测出入量医嘱 · 今日 ${p.todayRecordCount || 0} 笔`
+  }
   const base = formatSinceLastRecord(p.lastRecordTime, p.hoursSinceLastRecord)
   const count = p.todayRecordCount || 0
   if (p.isMissed) {
@@ -1164,6 +1050,13 @@ function goToDetail(patientId) {
 }
 
 function goToRecord(patientId, type) {
+  // T1-07: 保存当前可录入床位队列，供录入页顶部「上一床 / 下一床」床旁连录使用
+  try {
+    const queueIds = displayPatientList.value
+      .filter(p => p.isMyDuty || userStore.isHeadNurse)
+      .map(p => p.id)
+    uni.setStorageSync('duty_patient_queue', queueIds)
+  } catch (e) {}
   uni.navigateTo({
     url: `/pages/record/${type}?patientId=${patientId}`
   })
@@ -1360,26 +1253,11 @@ async function handleAddBed() {
 
 // 所有护士通用：录入住院病患档案
 async function openAddPatientModal() {
-  const currentWardId = currentWard.value?.id || wardList.value[0]?.id
-  formPatient.value = {
-    hospitalNo: '',
-    patientName: '',
-    gender: 1,
-    age: 50,
-    patientType: 'ADULT',
-    admissionType: 'ROUTINE',
-    wardId: currentWardId,
-    bedId: null,
-    nursingLevel: 'LEVEL_2',
-    needIoRecordBool: true,
-    admissionDate: formatDate(),
-    diagnosis: ''
-  }
-  selectedTubes.value = []
-  if (currentWardId) {
-    await loadAvailableBeds(currentWardId)
-  }
   showAddPatientModal.value = true
+}
+
+function onPatientModalSaved() {
+  reloadCurrentWard()
 }
 
 async function loadAvailableBeds(wardId) {
@@ -1512,7 +1390,7 @@ function stopCorrectionPolling() {
 
 onShow(() => {
   syncRoleTabBar()
-  offlinePending.value = queueCount()
+  syncOfflineMeta()
   if (userStore.isPatient) {
     uni.switchTab({ url: '/pages/patient-view/home' })
     return
@@ -2528,6 +2406,16 @@ onPullDownRefresh(async () => {
   background: #f5f5f5;
   color: #8c8c8c;
   border: 1px solid #d9d9d9;
+}
+
+.tag.non-io {
+  background: #fafafa;
+  color: #8c8c8c;
+  border: 1px dashed #d9d9d9;
+}
+
+.text-danger {
+  color: #cf1322;
 }
 
 .quick-btn.btn-disabled {

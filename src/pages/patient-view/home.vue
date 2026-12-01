@@ -48,36 +48,58 @@
         </view>
       </view>
 
-      <!-- 今日出入量卡片 -->
+      <!-- 弱网离线待同步条（T2-05） -->
+      <view class="offline-tip-bar" v-if="offlinePending > 0" @tap="retryOfflineSync">
+        <text class="ot-text">📶 有 {{ offlinePending }} 条记录暂存在手机里，待传给护士</text>
+        <text class="ot-btn">立即重传 ›</text>
+      </view>
+
+      <!-- 正在查看历史日期提示条（T2-04） -->
+      <view class="history-banner" v-if="viewingDate">
+        <text class="hb-text">📅 正在查看 {{ viewingDate }} 的历史记录</text>
+        <text class="hb-back" @tap="backToToday">返回今天</text>
+      </view>
+
+      <!-- 今日/选中日出入量卡片 -->
       <view class="today-io-card" v-if="todayBalance">
         <view class="card-head">
-          <text class="h-title">今天喝了多少、排了多少</text>
+          <text class="h-title">{{ viewingDate ? `${viewingDate} 出入量汇总` : '今日出入量汇总' }}</text>
+          <text class="h-period" v-if="todayBalance.periodLabel">{{ todayBalance.periodLabel }}</text>
         </view>
         <view class="io-three-col">
           <view class="col-item in">
             <text class="val">{{ todayBalance.totalIntake || 0 }}</text>
-            <text class="lbl">喝了(ml)</text>
+            <text class="lbl">总入量(ml)</text>
+            <text class="lbl-sub">喝水/吃饭/输液</text>
           </view>
           <view class="col-item out">
             <text class="val">{{ todayBalance.totalOutput || 0 }}</text>
-            <text class="lbl">排了(ml)</text>
+            <text class="lbl">总出量(ml)</text>
+            <text class="lbl-sub">排尿/排便/引流</text>
           </view>
           <view class="col-item net">
             <text :class="['val', (todayBalance.netBalance || 0) >= 0 ? 'pos' : 'neg']">
               {{ (todayBalance.netBalance || 0) > 0 ? '+' : '' }}{{ todayBalance.netBalance || 0 }}
             </text>
-            <text class="lbl">差(ml)</text>
+            <text class="lbl">净差(ml)</text>
+            <text class="lbl-sub">入量减出量</text>
           </view>
         </view>
-        <!-- 正负数对家属是黑话，用一句话讲清楚 -->
+        <!-- T2-03: 清晰拆解喝水吃饭 vs 护士输液/鼻饲，消除“我没喝这么多水”的困惑 -->
+        <view class="intake-breakdown" v-if="(todayBalance.ivIntake || 0) > 0 || (todayBalance.nasogastricIntake || 0) > 0">
+          <text>其中：喝水/吃饭 {{ todayBalance.oralIntake || 0 }}ml</text>
+          <text v-if="(todayBalance.ivIntake || 0) > 0"> · 打点滴/输液 {{ todayBalance.ivIntake }}ml</text>
+          <text v-if="(todayBalance.nasogastricIntake || 0) > 0"> · 鼻饲 {{ todayBalance.nasogastricIntake }}ml</text>
+        </view>
+        <!-- T2-02: 中性合规说明，绝不擅自建议心衰/肾衰/限液患者“多喝水” -->
         <view class="net-explain">
           <text v-if="(todayBalance.netBalance || 0) > 0">
-            今天喝进去的比排出来的多 {{ todayBalance.netBalance }}ml（相当于多留了约 {{ Math.round(todayBalance.netBalance / 200) }} 杯水）
+            总入量比总出量多 {{ todayBalance.netBalance }}ml（约 {{ Math.round(todayBalance.netBalance / 200) }} 杯水），请遵医嘱留意
           </text>
           <text v-else-if="(todayBalance.netBalance || 0) < 0">
-            今天排出来的比喝进去的多 {{ Math.abs(todayBalance.netBalance) }}ml，记得提醒多喝水
+            总出量比总入量多 {{ Math.abs(todayBalance.netBalance) }}ml，请遵医嘱调整饮水或询问责任护士
           </text>
-          <text v-else>今天喝的和排的刚好一样多</text>
+          <text v-else>入量与出量基本持平，请继续配合记录</text>
         </view>
       </view>
 
@@ -118,16 +140,21 @@
         <text class="quick-hint">喝水和吃饭可点「+」直接记一杯/一碗；排尿排便要先选量，避免记成假数</text>
       </view>
 
-      <!-- 我今天填报的流水记录 -->
+      <!-- 当日/所选日流水记录 -->
       <view class="my-timeline">
-        <text class="sec-title">今天的记录 (共 {{ myItems.length }} 笔)</text>
+        <text class="sec-title">{{ viewingDate ? `${viewingDate} 的记录` : '今天的记录' }} (共 {{ myItems.length }} 笔)</text>
         <view class="record-item" v-for="item in myItems" :key="item.id + item.category">
-          <text :class="['r-type', item.category === 'INTAKE' ? 'in' : 'out']">
-            {{ item.category === 'INTAKE' ? '喝的' : '排的' }}
+          <text :class="['r-type', item.category === 'INTAKE' ? (item.type === 'IV' ? 'iv' : 'in') : 'out']">
+            {{ formatItemTag(item) }}
           </text>
           <view class="r-info">
             <text class="r-name">{{ item.itemName }}</text>
-            <text class="r-time">{{ item.recordTime ? item.recordTime.substring(11, 16) : '' }} • {{ (item.recorderRole === 'PATIENT' || item.recorderText === '本人录入' || item.recorderName === '本人') ? '本人录入' : '护士录入' }}</text>
+            <view class="r-meta-row">
+              <text class="r-time">{{ item.recordTime ? item.recordTime.substring(11, 16) : '' }}</text>
+              <text :class="['src-badge', isSelfRecord(item) ? 'self' : 'nurse']">
+                {{ isSelfRecord(item) ? '自己记' : '护士记' }}
+              </text>
+            </view>
           </view>
           <text :class="['r-amt', item.category === 'INTAKE' ? 'in' : 'out']">
             {{ item.category === 'INTAKE' ? '+' : '-' }}{{ item.amount }} ml
@@ -145,23 +172,32 @@
           <text class="fix-btn" v-else @tap.stop="reportWrong(item)">记错了</text>
         </view>
         <view class="empty-text" v-if="myItems.length === 0">
-          今天还没记，点上面的按钮记一笔
+          {{ viewingDate ? '这一天没有记录' : '今天还没记，点上面的按钮记一笔' }}
         </view>
         <view class="undo-tip" v-if="myItems.length > 0">
           记错了就先点「记错了」告诉护士，护士核对后会改正；5 分钟内的可以自己撤销
         </view>
       </view>
 
-      <!-- 近 7 天趋势：让家属看到整体走向 -->
+      <!-- 近 7 天趋势：点击任意一天可查看当日明细流水（T2-04） -->
       <view class="week-card">
-        <text class="sec-title">近 7 天记录</text>
-        <view class="week-row" v-for="d in weekList" :key="d.date">
+        <view class="wk-head-row">
+          <text class="sec-title" style="margin-bottom: 0;">近 7 天记录</text>
+          <text class="wk-tip">点某一天可看明细 ›</text>
+        </view>
+        <view
+          :class="['week-row', viewingDate === d.date ? 'active' : '']"
+          v-for="d in weekList"
+          :key="d.date"
+          @tap="selectHistoryDate(d.date)"
+        >
           <text class="wk-date">{{ d.label }}</text>
-          <text class="wk-val in">喝 {{ d.intake }}</text>
-          <text class="wk-val out">排 {{ d.output }}</text>
+          <text class="wk-val in">入 {{ d.intake }}</text>
+          <text class="wk-val out">出 {{ d.output }}</text>
           <text :class="['wk-net', d.balance >= 0 ? 'pos' : 'neg']">
             {{ d.balance > 0 ? '+' : '' }}{{ d.balance }}
           </text>
+          <text class="wk-arrow">›</text>
         </view>
         <view class="empty-text" v-if="weekList.length === 0">暂无历史记录</view>
       </view>
@@ -188,12 +224,59 @@ import {
 } from '../../api/record'
 import { formatDate, formatTimeOnly } from '../../utils/date'
 import { syncRoleTabBar } from '../../utils/tabbar'
+import { queueCount, enqueueRecord, flushQueue, generateClientRequestId } from '../../utils/offline'
+import { confirmIfDuplicate, markRecentSubmit } from '../../utils/dupGuard'
 import CustomTabBar from '../../components/CustomTabBar.vue'
 
 const userStore = useUserStore()
 const patient = ref(null)
 const todayBalance = ref(null)
 const todayStr = ref(formatDate())
+// T2-04: 查看历史某天时记录该日期，null 表示查看当前临床统计日
+const viewingDate = ref('')
+const offlinePending = ref(queueCount())
+
+function isSelfRecord(item) {
+  return item.recorderRole === 'PATIENT' || item.recorderText === '本人录入' || item.recorderName === '本人'
+}
+
+// T2-03: 按真实入/出量类型展示易懂标签，绝不把静脉输液显示成「喝的」
+function formatItemTag(item) {
+  if (item.category === 'INTAKE') {
+    if (item.type === 'IV') return '输液'
+    if (item.type === 'NASOGASTRIC') return '鼻饲'
+    if (item.type === 'BLOOD') return '输血'
+    return '喝/吃'
+  }
+  if (item.type === 'URINE') return '排尿'
+  if (item.type === 'STOOL') return '排便'
+  if (item.type === 'GASTRO_DRAINAGE' || item.type === 'CHEST_DRAINAGE' || item.type === 'OTHER_DRAINAGE') return '引流'
+  return '排出'
+}
+
+async function selectHistoryDate(dateStr) {
+  if (!patient.value || !dateStr) return
+  viewingDate.value = dateStr === todayStr.value ? '' : dateStr
+  try {
+    todayBalance.value = await getDailyBalanceApi(patient.value.id, viewingDate.value || undefined)
+    uni.pageScrollTo({ scrollTop: 0, duration: 250 })
+  } catch (e) {
+    console.error('切换历史日期失败', e)
+  }
+}
+
+async function backToToday() {
+  viewingDate.value = ''
+  await checkPatient()
+}
+
+async function retryOfflineSync() {
+  uni.showLoading({ title: '正在传给护士…' })
+  await flushQueue({ includeFailed: true })
+  uni.hideLoading()
+  offlinePending.value = queueCount()
+  await checkPatient()
+}
 
 const myItems = computed(() => {
   return todayBalance.value?.items || []
@@ -361,6 +444,8 @@ async function loadWeek() {
 }
 
 async function checkPatient() {
+  todayStr.value = formatDate()
+  offlinePending.value = queueCount()
   if (!userStore.token || !userStore.isBound) {
     patient.value = null
     rejectedList.value = []
@@ -371,7 +456,8 @@ async function checkPatient() {
     const p = await getMyBoundPatientApi()
     patient.value = p
     if (p) {
-      const b = await getDailyBalanceApi(p.id, todayStr.value)
+      // 未选历史日期时不传 date，由后端自动按病区 7-7 制返回当前统计周期
+      const b = await getDailyBalanceApi(p.id, viewingDate.value || undefined)
       todayBalance.value = b
       loadWeek()
     }
@@ -404,38 +490,70 @@ async function quickSave(type) {
   const preset = QUICK_PRESETS[type]
   if (!preset) return
 
+  const ok = await confirmIfDuplicate({
+    patientId: patient.value.id,
+    kind: 'intake',
+    key: `ORAL:${type === 'water' ? '白开水' : '粥'}`,
+    amount: preset.amount,
+    label: `${preset.label} ${preset.amount}ml`
+  })
+  if (!ok) return
+
   const now = new Date()
   const recordTime = `${formatDate(now)} ${formatTimeOnly(now)}:00`
-  quickSaving.value = type
-  try {
-    if (type === 'water') {
-      await recordIntakeApi({
+  const payload = type === 'water'
+    ? {
         patientId: patient.value.id,
         intakeType: 'ORAL',
         subType: 'WATER',
         itemName: '白开水',
         amount: preset.amount,
         recordTime,
-        remark: '一杯（患者快捷记录）'
-      })
-    } else if (type === 'meal') {
-      await recordIntakeApi({
+        remark: '一杯（患者快捷记录）',
+        clientRequestId: generateClientRequestId()
+      }
+    : {
         patientId: patient.value.id,
         intakeType: 'ORAL',
         subType: 'CONGEE',
         itemName: '粥',
         amount: preset.amount,
         recordTime,
-        remark: '一碗（患者快捷记录）'
-      })
-    } else {
-      // 排尿/排便不在这里兜默认值，一律走面板先选量
-      return
-    }
+        remark: '一碗（患者快捷记录）',
+        clientRequestId: generateClientRequestId()
+      }
+
+  quickSaving.value = type
+  try {
+    await recordIntakeApi(payload)
+    markRecentSubmit({
+      patientId: patient.value.id,
+      kind: 'intake',
+      key: `ORAL:${payload.itemName}`,
+      amount: payload.amount
+    })
+    viewingDate.value = ''
     uni.showToast({ title: `记好了：${preset.label}`, icon: 'none' })
     await checkPatient()
   } catch (e) {
-    console.error('快捷记录失败', e)
+    if (e?.kind === 'network' || e?.kind === 'timeout') {
+      enqueueRecord('intake', payload, `${preset.label} ${preset.amount}ml`)
+      offlinePending.value = queueCount()
+      markRecentSubmit({
+        patientId: patient.value.id,
+        kind: 'intake',
+        key: `ORAL:${payload.itemName}`,
+        amount: payload.amount
+      })
+      uni.showModal({
+        title: '当前信号不好',
+        content: `「${preset.label}」已经先帮你存在手机里了，等有网会自动传给护士，不用重复记。`,
+        showCancel: false,
+        confirmText: '知道了'
+      })
+    } else {
+      console.error('快捷记录失败', e)
+    }
   } finally {
     quickSaving.value = ''
   }
@@ -899,5 +1017,103 @@ onPullDownRefresh(async () => {
   font-size: 24rpx;
   color: #8c8c8c;
   padding: 40rpx 0;
+}
+
+.offline-tip-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fffbe6;
+  border: 1rpx solid #ffe58f;
+  border-radius: 14rpx;
+  padding: 16rpx 22rpx;
+  margin-bottom: 20rpx;
+}
+.ot-text { font-size: 24rpx; color: #ad6800; }
+.ot-btn { font-size: 24rpx; color: #1677ff; font-weight: bold; }
+
+.history-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #e6f4ff;
+  border: 1rpx solid #91caff;
+  border-radius: 14rpx;
+  padding: 16rpx 22rpx;
+  margin-bottom: 20rpx;
+}
+.hb-text { font-size: 26rpx; color: #0958d9; font-weight: 500; }
+.hb-back {
+  font-size: 24rpx;
+  color: #ffffff;
+  background: #1677ff;
+  padding: 6rpx 18rpx;
+  border-radius: 20rpx;
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20rpx;
+}
+.h-period { font-size: 22rpx; color: #8c8c8c; }
+.lbl-sub { display: block; font-size: 20rpx; color: #8c8c8c; margin-top: 2rpx; }
+
+.intake-breakdown {
+  margin-top: 16rpx;
+  padding: 10rpx 16rpx;
+  background: #f6ffed;
+  border: 1rpx solid #d9f7be;
+  border-radius: 10rpx;
+  font-size: 24rpx;
+  color: #389e0d;
+}
+
+.r-type.iv {
+  background: #e6f4ff;
+  color: #0958d9;
+}
+
+.r-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 4rpx;
+}
+
+.src-badge {
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  font-weight: 500;
+}
+.src-badge.self {
+  background: #f6ffed;
+  color: #389e0d;
+  border: 1rpx solid #b7eb8f;
+}
+.src-badge.nurse {
+  background: #e6f4ff;
+  color: #0958d9;
+  border: 1rpx solid #91caff;
+}
+
+.wk-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14rpx;
+}
+.wk-tip { font-size: 22rpx; color: #1677ff; }
+.week-row.active {
+  background: #f0f7ff;
+  border-radius: 10rpx;
+  padding: 14rpx 12rpx;
+}
+.wk-arrow {
+  color: #bfbfbf;
+  font-size: 28rpx;
+  margin-left: 12rpx;
 }
 </style>

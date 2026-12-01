@@ -22,6 +22,28 @@ export function getDepartmentsApi(hospitalId) {
 }
 
 /**
+ * T2-01 脱敏公开接口：按医院获取启用病区（不含任何患者隐私）
+ */
+export function getPublicWardsApi(hospitalId) {
+  return request({
+    url: '/v1/dict/public-wards',
+    method: 'GET',
+    data: { hospitalId }
+  })
+}
+
+/**
+ * T2-01 脱敏公开接口：按病区获取床位号列表（不含患者姓名等隐私）
+ */
+export function getPublicBedsApi(wardId) {
+  return request({
+    url: '/v1/dict/public-beds',
+    method: 'GET',
+    data: { wardId }
+  })
+}
+
+/**
  * 补液药品检索（中文名 / 拼音全拼 / 首字母）
  * kw 为空时返回科室高频用药
  */

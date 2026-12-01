@@ -53,7 +53,10 @@
           </view>
         </view>
         <view class="row">
-          <text class="row-label">{{ cfg.sizeLabel }}</text>
+          <view class="row-head">
+            <text class="row-label">{{ cfg.sizeLabel }}</text>
+            <text class="cup-ref-link" @tap="showCupReference">📏 常见容器对照</text>
+          </view>
           <view class="size-grid">
             <view
               :class="['size-chip', sizeIdx === idx ? 'on' : '']"
@@ -71,7 +74,10 @@
       <!-- ② 排尿：尿量 + 颜色 -->
       <template v-else-if="mode === 'urine'">
         <view class="row">
-          <text class="row-label">尿量大概多少</text>
+          <view class="row-head">
+            <text class="row-label">尿量大概多少</text>
+            <text class="cup-ref-link" @tap="showCupReference">📏 尿壶刻度对照</text>
+          </view>
           <view class="size-grid">
             <view
               :class="['size-chip', sizeIdx === idx ? 'on' : '']"
@@ -166,7 +172,7 @@
         <text class="time-text">{{ dateLabel }} {{ timePart }}</text>
         <view class="time-actions">
           <text class="time-btn" @tap="setNow">现在</text>
-          <picker mode="date" :value="datePart" @change="onDateChange">
+          <picker mode="date" :value="datePart" :end="todayStr" @change="onDateChange">
             <text class="time-btn">改日期</text>
           </picker>
           <picker mode="time" :value="timePart" @change="onTimeChange">
@@ -195,6 +201,14 @@
       </button>
       <text class="save-tip" v-if="sessionCount > 0">本次已连续记录 {{ sessionCount }} 笔</text>
     </view>
+
+    <!-- 可视化容器容量对照抽屉（按 喝水 / 吃饭 / 排尿 严格隔离） -->
+    <VolumeGuideModal
+      v-model:visible="showCupGuide"
+      mode="patient"
+      :category="mode"
+      @select="onSelectCupGuide"
+    />
   </view>
 </template>
 
@@ -204,6 +218,9 @@ import { onLoad } from '@dcloudio/uni-app'
 import { recordIntakeApi, recordOutputApi, deleteIntakeApi, deleteOutputApi, getDailyBalanceApi, markCorrectionReRecordedApi, reportSymptomAlertApi } from '../../api/record'
 import { getMyBoundPatientApi } from '../../api/patient'
 import { formatDate, formatTimeOnly } from '../../utils/date'
+import { enqueueRecord, generateClientRequestId } from '../../utils/offline'
+import { confirmIfDuplicate, markRecentSubmit } from '../../utils/dupGuard'
+import VolumeGuideModal from '../../components/VolumeGuideModal.vue'
 
 const MODES = {
   water: {
@@ -318,6 +335,31 @@ const rejectedId = ref(null)
 
 const datePart = ref(formatDate())
 const timePart = ref(formatTimeOnly(new Date()))
+const todayStr = computed(() => formatDate())
+const showCupGuide = ref(false)
+
+function showCupReference() {
+  showCupGuide.value = true
+}
+
+function onSelectCupGuide(item) {
+  if (!item) return
+  if (item.ml > 0) {
+    // 优先匹配已有的快捷档位，匹配不到则自动切到手动输入填入
+    const matchedIdx = cfg.value?.sizes?.findIndex(s => Number(s.ml) === Number(item.ml))
+    if (matchedIdx !== undefined && matchedIdx >= 0) {
+      pickSize(matchedIdx)
+    } else {
+      sizeIdx.value = -1
+      manualOpen.value = true
+      manualAmount.value = String(item.ml)
+    }
+    uni.showToast({ title: `已选：${item.name} (${item.ml}ml)`, icon: 'none' })
+  } else {
+    sizeIdx.value = -1
+    manualOpen.value = true
+  }
+}
 
 const cfg = computed(() => (mode.value ? MODES[mode.value] : null))
 
@@ -447,6 +489,11 @@ async function handleSave() {
     return
   }
 
+  if (datePart.value > todayStr.value) {
+    uni.showToast({ title: '不能选择将来的日期', icon: 'none' })
+    return
+  }
+
   const recordTime = `${datePart.value} ${timePart.value}:00`
   const sizeLabel = sizeLabelOf()
   const itemLabel = itemLabelOf()
@@ -456,29 +503,49 @@ async function handleSave() {
     ? `${stoolCount.value}次 · ${sizeLabel} · ${itemLabel}（患者填写）`
     : `${sizeLabel} · ${itemLabel}（患者填写）`
 
-  saving.value = true
-  try {
-    let res
-    if (isIntake) {
-      res = await recordIntakeApi({
+  // T2-05: 3 分钟内同项同量防重复提醒（除非是重记驳回单）
+  if (!rejectedId.value) {
+    const ok = await confirmIfDuplicate({
+      patientId: patientId.value,
+      kind: isIntake ? 'intake' : 'output',
+      key: isIntake ? `ORAL:${itemLabel}` : `${mode.value}:${subType.value}`,
+      amount,
+      label: `${cfg.value.title} ${amount}ml`
+    })
+    if (!ok) return
+  }
+
+  const clientRequestId = generateClientRequestId()
+  const payload = isIntake
+    ? {
         patientId: patientId.value,
         intakeType: 'ORAL',
         subType: subType.value,
         itemName: itemLabel,
         amount,
         recordTime,
-        remark
-      })
-    } else {
-      res = await recordOutputApi({
+        remark,
+        clientRequestId
+      }
+    : {
         patientId: patientId.value,
         outputType: mode.value === 'urine' ? 'URINE' : 'STOOL',
         amount,
         natureOrColor: subType.value,
         recordTime,
-        remark
-      })
-    }
+        remark,
+        clientRequestId
+      }
+
+  saving.value = true
+  try {
+    const res = isIntake ? await recordIntakeApi(payload) : await recordOutputApi(payload)
+    markRecentSubmit({
+      patientId: patientId.value,
+      kind: isIntake ? 'intake' : 'output',
+      key: isIntake ? `ORAL:${itemLabel}` : `${mode.value}:${subType.value}`,
+      amount
+    })
 
     sessionCount.value += 1
     todayCount.value += 1
@@ -516,7 +583,23 @@ async function handleSave() {
     }
     timePart.value = formatTimeOnly(new Date())
   } catch (e) {
-    console.error('患者录入失败', e)
+    if (e?.kind === 'network' || e?.kind === 'timeout') {
+      enqueueRecord(isIntake ? 'intake' : 'output', payload, `${cfg.value.title} ${amount}ml`)
+      markRecentSubmit({
+        patientId: patientId.value,
+        kind: isIntake ? 'intake' : 'output',
+        key: isIntake ? `ORAL:${itemLabel}` : `${mode.value}:${subType.value}`,
+        amount
+      })
+      uni.showModal({
+        title: '当前信号不好',
+        content: `这条「${cfg.value.title} ${amount}ml」已先存在手机里，网络恢复会自动传给护士，不用重复记。${dangerSymptom.value ? '\n\n⚠️ 您选择了异常颜色/性状，请当面告诉护士！' : ''}`,
+        showCancel: false,
+        confirmText: '知道了'
+      })
+    } else {
+      console.error('患者录入失败', e)
+    }
   } finally {
     saving.value = false
   }
@@ -997,5 +1080,17 @@ onLoad(async (options) => {
   color: #cf1322;
   line-height: 1.5;
   display: block;
+}
+
+.row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12rpx;
+}
+
+.cup-ref-link {
+  font-size: 24rpx;
+  color: #1677ff;
 }
 </style>

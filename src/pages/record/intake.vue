@@ -9,6 +9,10 @@
       :output="patient.todayOutput"
       :balance="patient.todayBalance"
       :count="patient.todayRecordCount"
+      :has-prev="hasPrevBed"
+      :has-next="hasNextBed"
+      @prev="switchAdjacentBed(-1)"
+      @next="switchAdjacentBed(1)"
       @switch="goBackToWorkbench"
     />
 
@@ -34,6 +38,12 @@
           >
             鼻饲
           </view>
+          <view
+            :class="['tab-item', form.intakeType === 'BLOOD' ? 'active' : '']"
+            @tap="switchType('BLOOD')"
+          >
+            输血
+          </view>
         </view>
 
         <!-- 最近使用：一键带出上次的品名与量 -->
@@ -53,7 +63,10 @@
 
         <!-- 口服快捷品类 -->
         <view class="item-selector" v-if="form.intakeType === 'ORAL'">
-          <text class="field-label">常用品类</text>
+          <view class="label-row">
+            <text class="field-label">常用品类</text>
+            <text class="quick-now" @tap="showWaterRef">💧 常见食物含水量参考</text>
+          </view>
           <view class="chips-container">
             <view
               :class="['chip-item', form.itemName === item.name ? 'selected' : '']"
@@ -101,7 +114,7 @@
             <text class="quick-now" @tap="setNow">设为现在</text>
           </view>
           <view class="time-picker-row">
-            <picker mode="date" :value="recordDatePart" @change="onDateChange">
+            <picker mode="date" :value="recordDatePart" :end="todayStr" @change="onDateChange">
               <view class="picker-box">{{ recordDatePart }}</view>
             </picker>
             <picker mode="time" :value="recordTimePart" @change="onTimeChange">
@@ -129,6 +142,13 @@
         {{ loading ? '保存中…' : '保存并继续' }}
       </button>
     </view>
+
+    <!-- 可视化食物含水量对照抽屉 -->
+    <VolumeGuideModal
+      v-model:visible="showFoodGuide"
+      mode="nurse"
+      @select="onSelectFoodGuide"
+    />
   </view>
 </template>
 
@@ -139,12 +159,22 @@ import { recordIntakeApi } from '../../api/record'
 import { getPatientDetailApi } from '../../api/patient'
 import { formatDate, formatTimeOnly } from '../../utils/date'
 import { getRecent, pushRecent } from '../../utils/presets'
-import { enqueueRecord } from '../../utils/offline'
+import { enqueueRecord, generateClientRequestId } from '../../utils/offline'
+import { confirmIfDuplicate, markRecentSubmit } from '../../utils/dupGuard'
 import PatientHeader from '../../components/PatientHeader.vue'
+import VolumeGuideModal from '../../components/VolumeGuideModal.vue'
 
 const patientId = ref(null)
 const loading = ref(false)
 const sessionCount = ref(0)
+const todayStr = computed(() => formatDate())
+const bedQueue = ref([])
+
+const currentQueueIndex = computed(() => {
+  return bedQueue.value.findIndex(id => String(id) === String(patientId.value))
+})
+const hasPrevBed = computed(() => currentQueueIndex.value > 0)
+const hasNextBed = computed(() => currentQueueIndex.value >= 0 && currentQueueIndex.value < bedQueue.value.length - 1)
 
 const patient = ref({
   bedNo: '',
@@ -212,7 +242,35 @@ function switchType(type) {
   } else if (type === 'NASOGASTRIC') {
     form.value.itemName = '鼻饲营养液'
     form.value.subType = 'TUBE_FEED'
+  } else if (type === 'BLOOD') {
+    form.value.itemName = '悬浮红细胞/血浆'
+    form.value.subType = 'BLOOD_PRODUCT'
   }
+}
+
+const showFoodGuide = ref(false)
+
+function showWaterRef() {
+  showFoodGuide.value = true
+}
+
+function onSelectFoodGuide(item) {
+  if (!item || !item.ml) return
+  form.value.amount = String(item.ml)
+  uni.showToast({ title: `已填入参考含水量 ${item.ml}ml`, icon: 'none' })
+}
+
+function switchAdjacentBed(delta) {
+  const idx = currentQueueIndex.value
+  const targetId = bedQueue.value[idx + delta]
+  if (!targetId) return
+  patientId.value = targetId
+  form.value.patientId = targetId
+  form.value.amount = ''
+  form.value.remark = ''
+  sessionCount.value = 0
+  setNow()
+  loadPatient(targetId)
 }
 
 function selectOralPreset(item) {
@@ -265,7 +323,8 @@ function buildPayload() {
     itemName: form.value.itemName.trim(),
     amount: Number(form.value.amount),
     recordTime,
-    remark: form.value.remark
+    remark: form.value.remark,
+    clientRequestId: generateClientRequestId()
   }
 }
 
@@ -280,11 +339,30 @@ function applyLocalSuccess(payload) {
 async function handleSubmit(continueMode) {
   if (loading.value) return
   if (!validate()) return
+  if (recordDatePart.value > todayStr.value) {
+    uni.showToast({ title: '记录日期不能晚于今天', icon: 'none' })
+    return
+  }
+
+  const ok = await confirmIfDuplicate({
+    patientId: patientId.value,
+    kind: 'intake',
+    key: `${form.value.intakeType}:${form.value.itemName.trim()}`,
+    amount: Number(form.value.amount),
+    label: `${form.value.itemName.trim()} ${form.value.amount}ml`
+  })
+  if (!ok) return
 
   const payload = buildPayload()
   loading.value = true
   try {
     await recordIntakeApi(payload)
+    markRecentSubmit({
+      patientId: patientId.value,
+      kind: 'intake',
+      key: `${payload.intakeType}:${payload.itemName}`,
+      amount: payload.amount
+    })
     applyLocalSuccess(payload)
 
     // 记住这次组合，下次一键带出
@@ -371,6 +449,10 @@ onLoad((options) => {
   }
   patientId.value = options.patientId
   form.value.patientId = options.patientId
+  try {
+    const q = uni.getStorageSync('duty_patient_queue')
+    if (Array.isArray(q)) bedQueue.value = q
+  } catch (e) {}
   loadPatient(options.patientId)
   loadRecent()
 })

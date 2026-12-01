@@ -62,11 +62,10 @@
       </view>
     </view>
 
-    <!-- 4. 角色专属快捷入口（已登录且已绑定时展示） -->
+    <!-- 4. 低频工具与档案入口（高频床旁作业统一收口在首页工作台，避免重复） -->
     <view class="menu-group" v-if="userStore.token && userStore.isBound">
-      <view class="menu-title">业务工作台快捷入口</view>
+      <view class="menu-title">{{ userStore.isPatient ? '快捷入口' : '护理工具与档案' }}</view>
       
-      <!-- 录入住院病患档案快捷入口（责任护士 / 护士长） -->
       <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="openAddPatientModal">
         <text class="m-icon">📝</text>
         <text class="m-text highlight-blue">录入住院病患档案（新建档案）</text>
@@ -79,77 +78,17 @@
         <text class="m-arrow">›</text>
       </view>
 
-      <view class="menu-item" v-if="userStore.isHeadNurse" @tap="goToIndex">
-        <text class="m-icon">🏥</text>
-        <text class="m-text">全病房床位与病患管理（护士长）</text>
-        <text class="m-arrow">›</text>
-      </view>
-
-      <view class="menu-item" v-if="userStore.isNurse" @tap="goToIndex">
-        <text class="m-icon">🩺</text>
-        <text class="m-text">我负责的床位与病患列表（责任护士）</text>
-        <text class="m-arrow">›</text>
-      </view>
-
-      <!-- 我的排班与上下班交接（责任护士 / 护士长） -->
-      <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToSchedule">
-        <text class="m-icon">📅</text>
-        <text class="m-text highlight-blue">我的排班与上下班交接</text>
-        <text class="m-sub">同步后台 / 上一班与下一班</text>
-        <text class="m-arrow">›</text>
-      </view>
-
-      <!-- 电子活页交班本（逐床黑红字 · 联动图5） -->
-      <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToBedSheet">
-        <text class="m-icon">📒</text>
-        <text class="m-text">电子活页交班本</text>
-        <text class="m-sub">逐床黑红字 / 跨班待办</text>
-        <text class="m-arrow">›</text>
-      </view>
-
-      <!-- 每日特殊交接班登记簿（责任护士 / 护士长） -->
-      <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToSpecialHandover">
-        <text class="m-icon">📋</text>
-        <text class="m-text">每日特殊交接班簿</text>
-        <text class="m-sub">当班填报 / 今日数据</text>
-        <text class="m-arrow">›</text>
-      </view>
-
-      <!-- 特殊交接班历史清册（责任护士 / 护士长） -->
       <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToHandoverHistory">
         <text class="m-icon">🗂️</text>
         <text class="m-text">特殊交接班历史清册</text>
-        <text class="m-sub">按病区/个人查阅与接班</text>
+        <text class="m-sub">按病区/个人查阅与归档</text>
         <text class="m-arrow">›</text>
       </view>
 
-      <!-- 交班接班签名：PC 提交交班 → 接班护士在此核对并手写签名 -->
-      <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToShiftReceive">
-        <text class="m-icon">🖊️</text>
-        <text class="m-text">接班确认与电子签名</text>
-        <text class="m-sub">核对交班内容 / 手写签名接班</text>
-        <text class="m-arrow">›</text>
-      </view>
-
-      <!-- 患者补液监护管理（责任护士 / 护士长） -->
-      <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToInfusion">
-        <text class="m-icon">💧</text>
-        <text class="m-text">患者补液监护管理</text>
-        <text class="m-sub">补液登记 / 拔针确认</text>
-        <text class="m-arrow">›</text>
-      </view>
-
-      <!-- 我的药品库：本地自维护，不依赖医院系统 -->
       <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToDrugLibrary">
         <text class="m-icon">💊</text>
         <text class="m-text">我的药品库</text>
         <text class="m-sub">补液用药维护 / 规格核对</text>
-        <text class="m-arrow">›</text>
-      </view>
-
-      <view class="menu-item" v-if="userStore.isHeadNurse" @tap="goToStats">
-        <text class="m-icon">📊</text>
-        <text class="m-text">全科室每日出入平衡分析</text>
         <text class="m-arrow">›</text>
       </view>
 
@@ -168,15 +107,10 @@
         <text class="m-text">临床液体平衡出入量监测规范</text>
         <text class="m-arrow">›</text>
       </view>
-      <view class="menu-item">
+      <view class="menu-item" @tap="onVersionTap">
         <text class="m-icon">ℹ️</text>
         <text class="m-text">系统版本</text>
         <text class="m-val">v{{ appVersion }}</text>
-      </view>
-      <view class="menu-item" @tap="openServerSetting">
-        <text class="m-icon">🌐</text>
-        <text class="m-text">服务器地址</text>
-        <text class="m-val">{{ serverHost }}</text>
       </view>
       <view class="menu-item" v-if="pendingCount > 0" @tap="retrySync">
         <text class="m-icon">📶</text>
@@ -208,199 +142,8 @@
     <!-- 底部角色定制导航栏 -->
     <CustomTabBar current="mine" />
 
-    <!-- 录入住院病患档案弹窗（防遮挡设计，超高层级+视口自适应） -->
-    <view class="modal-mask" v-if="showAddPatientModal" @tap="showAddPatientModal = false">
-      <view class="patient-modal-box" @tap.stop>
-        <view class="patient-modal-header">
-          <text class="patient-modal-title">📝 录入住院病患档案</text>
-          <text class="patient-modal-close" @tap="showAddPatientModal = false">✕</text>
-        </view>
-
-        <scroll-view scroll-y class="patient-modal-scroll">
-          <!-- 1. 住院号与病患姓名 -->
-          <view class="form-row-2">
-            <view class="form-group flex-1">
-              <text class="form-label required">住院号 *</text>
-              <input class="form-input" v-model="formPatient.hospitalNo" placeholder="如：ZY202611003" />
-            </view>
-            <view class="form-group flex-1 ml-16">
-              <text class="form-label required">病患姓名 *</text>
-              <input class="form-input" v-model="formPatient.patientName" placeholder="如：张三" />
-            </view>
-          </view>
-
-          <!-- 2. 性别与年龄 -->
-          <view class="form-row-2 mt-16">
-            <view class="form-group flex-1">
-              <text class="form-label">性别</text>
-              <view class="gender-radio-group">
-                <view 
-                  :class="['gender-btn', formPatient.gender === 1 ? 'active' : '']"
-                  @tap="formPatient.gender = 1"
-                >
-                  <text class="radio-dot"></text>
-                  <text>男</text>
-                </view>
-                <view 
-                  :class="['gender-btn', formPatient.gender === 2 ? 'active' : '']"
-                  @tap="formPatient.gender = 2"
-                >
-                  <text class="radio-dot"></text>
-                  <text>女</text>
-                </view>
-              </view>
-            </view>
-            <view class="form-group flex-1 ml-16">
-              <text class="form-label">年龄</text>
-              <view class="age-stepper">
-                <view class="step-btn" @tap="formPatient.age = Math.max(0, Number(formPatient.age || 0) - 1)">-</view>
-                <input class="age-input" type="number" v-model="formPatient.age" />
-                <view class="step-btn" @tap="formPatient.age = Math.min(120, Number(formPatient.age || 0) + 1)">+</view>
-              </view>
-            </view>
-          </view>
-
-          <!-- 3. 群体类别与入院方式 -->
-          <view class="form-row-2 mt-16">
-            <view class="form-group flex-1">
-              <text class="form-label">群体类别</text>
-              <picker 
-                :range="patientTypeOptions" 
-                range-key="label" 
-                :value="patientTypeIndex" 
-                @change="onPatientTypePick"
-              >
-                <view class="form-picker-box">
-                  <text>{{ currentPatientTypeLabel }}</text>
-                  <text class="picker-arrow">▼</text>
-                </view>
-              </picker>
-            </view>
-            <view class="form-group flex-1 ml-16">
-              <text class="form-label">入院方式</text>
-              <picker 
-                :range="admissionTypeOptions" 
-                range-key="label" 
-                :value="admissionTypeIndex" 
-                @change="onAdmissionTypePick"
-              >
-                <view class="form-picker-box">
-                  <text>{{ currentAdmissionTypeLabel }}</text>
-                  <text class="picker-arrow">▼</text>
-                </view>
-              </picker>
-            </view>
-          </view>
-
-          <!-- 4. 所属病区与所在床位 -->
-          <view class="form-row-2 mt-16">
-            <view class="form-group flex-1">
-              <text class="form-label required">所属病区 *</text>
-              <picker 
-                :range="wardList" 
-                range-key="wardName" 
-                :value="currentWardPickerIndex" 
-                @change="onFormWardPick"
-              >
-                <view class="form-picker-box">
-                  <text class="ellipsis-text">{{ currentWardPickerLabel }}</text>
-                  <text class="picker-arrow">▼</text>
-                </view>
-              </picker>
-            </view>
-            <view class="form-group flex-1 ml-16">
-              <text class="form-label required">所在床位 *</text>
-              <picker 
-                :range="availableBeds" 
-                range-key="bedNo" 
-                :value="currentBedPickerIndex" 
-                @change="onBedPick"
-              >
-                <view class="form-picker-box">
-                  <text class="ellipsis-text" :class="!selectedBed ? 'placeholder-color' : ''">
-                    {{ selectedBed ? selectedBed.bedNo : (availableBeds.length > 0 ? '选择空床' : '无可用空床') }}
-                  </text>
-                  <text class="picker-arrow">▼</text>
-                </view>
-              </picker>
-            </view>
-          </view>
-
-          <!-- 5. 护理级别与测出入量医嘱 -->
-          <view class="form-row-2 mt-16">
-            <view class="form-group flex-1">
-              <text class="form-label">护理级别</text>
-              <picker 
-                :range="nursingLevelOptions" 
-                range-key="label" 
-                :value="nursingLevelIndex" 
-                @change="onNursingLevelPick"
-              >
-                <view class="form-picker-box">
-                  <text>{{ currentNursingLevelLabel }}</text>
-                  <text class="picker-arrow">▼</text>
-                </view>
-              </picker>
-            </view>
-            <view class="form-group flex-1 ml-16">
-              <text class="form-label">测出入量医嘱</text>
-              <view class="switch-row">
-                <text :class="['switch-label-text', !formPatient.needIoRecordBool ? 'active' : '']">不测</text>
-                <switch 
-                  :checked="formPatient.needIoRecordBool" 
-                  color="#1677ff" 
-                  @change="formPatient.needIoRecordBool = $event.detail.value" 
-                />
-                <text :class="['switch-label-text', formPatient.needIoRecordBool ? 'active' : '']">开启监测</text>
-              </view>
-            </view>
-          </view>
-
-          <!-- 6. 留置管路 -->
-          <view class="form-group mt-16">
-            <text class="form-label">留置管路</text>
-            <view class="tubes-checkbox-row">
-              <view 
-                v-for="t in drainageTubeOptions" 
-                :key="t.value"
-                :class="['tube-chip', selectedTubes.includes(t.value) ? 'active' : '']"
-                @tap="toggleTube(t.value)"
-              >
-                <text class="chip-checkbox">{{ selectedTubes.includes(t.value) ? '✓' : '' }}</text>
-                <text class="chip-text">{{ t.label }}</text>
-              </view>
-            </view>
-          </view>
-
-          <!-- 7. 入院日期 -->
-          <view class="form-group mt-16">
-            <text class="form-label required">入院日期 *</text>
-            <picker mode="date" :value="formPatient.admissionDate" @change="formPatient.admissionDate = $event.detail.value">
-              <view class="form-picker-box">
-                <text>📅 {{ formPatient.admissionDate }}</text>
-                <text class="picker-arrow">▼</text>
-              </view>
-            </picker>
-          </view>
-
-          <!-- 8. 临床诊断 -->
-          <view class="form-group mt-16">
-            <text class="form-label">临床诊断</text>
-            <textarea 
-              class="form-textarea" 
-              v-model="formPatient.diagnosis" 
-              placeholder="如：胃癌术后、胆囊结石伴急性胆囊炎" 
-            />
-          </view>
-        </scroll-view>
-
-        <!-- 底部确定操作栏：居中固定，杜绝任何遮盖 -->
-        <view class="patient-modal-footer">
-          <button class="p-btn cancel" @tap="showAddPatientModal = false">取消</button>
-          <button class="p-btn confirm" :loading="isPatientSaving" @tap="handleAddPatient">保存</button>
-        </view>
-      </view>
-    </view>
+    <!-- 公共建档弹窗组件（T1-09 与工作台复用） -->
+    <PatientCreateModal v-model:visible="showAddPatientModal" @saved="onPatientSaved" />
   </view>
 </template>
 
@@ -409,13 +152,10 @@ import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '../../stores/user'
 import { syncRoleTabBar } from '../../utils/tabbar'
-import { getWardsApi } from '../../api/ward'
-import { getBedsByWardApi } from '../../api/bed'
-import { createPatientApi } from '../../api/patient'
-import { formatDate } from '../../utils/date'
 import { APP_VERSION, getBaseUrl, setBaseUrl } from '../../config'
 import { queueCount, flushQueue } from '../../utils/offline'
 import CustomTabBar from '../../components/CustomTabBar.vue'
+import PatientCreateModal from '../../components/PatientCreateModal.vue'
 
 const userStore = useUserStore()
 
@@ -423,18 +163,27 @@ const appVersion = APP_VERSION
 const showServerModal = ref(false)
 const serverInput = ref(getBaseUrl())
 const pendingCount = ref(queueCount())
+let versionTapCount = 0
+let versionTapTimer = null
 
-const serverHost = computed(() => {
-  return getBaseUrl().replace(/^https?:\/\//, '')
-})
-
-function openServerSetting() {
-  serverInput.value = getBaseUrl()
-  showServerModal.value = true
+// T1-06: 隐藏服务器地址设置，连续点击版本号 5 次触发开发者配置
+function onVersionTap() {
+  versionTapCount += 1
+  if (versionTapTimer) clearTimeout(versionTapTimer)
+  versionTapTimer = setTimeout(() => { versionTapCount = 0 }, 2000)
+  if (versionTapCount >= 5) {
+    versionTapCount = 0
+    serverInput.value = getBaseUrl()
+    showServerModal.value = true
+  }
 }
 
 function saveServer() {
   const value = serverInput.value.trim()
+  if (value && !/^https?:\/\/.+/.test(value)) {
+    uni.showToast({ title: '请输入合法的 http:// 或 https:// 地址', icon: 'none' })
+    return
+  }
   setBaseUrl(value)
   showServerModal.value = false
   uni.showToast({ title: value ? '已切换服务器' : '已恢复默认', icon: 'none' })
@@ -442,240 +191,29 @@ function saveServer() {
 
 async function retrySync() {
   uni.showLoading({ title: '正在补传…' })
-  await flushQueue()
+  await flushQueue({ includeFailed: true })
   uni.hideLoading()
   pendingCount.value = queueCount()
 }
 const loginLoading = ref(false)
-
-// 录入住院病患档案弹窗状态与字典（与后台及工作台标准保持严格一致）
-const wardList = ref([])
 const showAddPatientModal = ref(false)
-const availableBeds = ref([])
-const selectedBed = ref(null)
-const selectedTubes = ref([])
-const isPatientSaving = ref(false)
 
-const patientTypeOptions = [
-  { label: '成人', value: 'ADULT' },
-  { label: '👶 婴儿', value: 'INFANT' }
-]
-const admissionTypeOptions = [
-  { label: '平诊', value: 'ROUTINE' },
-  { label: '急诊', value: 'EMERGENCY' }
-]
-const nursingLevelOptions = [
-  { label: '特级护理', value: 'SPECIAL' },
-  { label: '一级护理', value: 'LEVEL_1' },
-  { label: '二级护理', value: 'LEVEL_2' },
-  { label: '三级护理', value: 'LEVEL_3' }
-]
-const drainageTubeOptions = [
-  { label: '留置导尿管', value: 'CATHER' },
-  { label: '胃肠减压管', value: 'GASTRIC' },
-  { label: '引流管(胸/腹腔)', value: 'DRAINAGE' }
-]
-
-const formPatient = ref({
-  hospitalNo: '',
-  patientName: '',
-  gender: 1,
-  age: 50,
-  patientType: 'ADULT',
-  admissionType: 'ROUTINE',
-  wardId: null,
-  bedId: null,
-  nursingLevel: 'LEVEL_2',
-  needIoRecordBool: true,
-  admissionDate: formatDate(),
-  diagnosis: ''
-})
-
-const patientTypeIndex = computed(() => {
-  const idx = patientTypeOptions.findIndex(o => o.value === formPatient.value.patientType)
-  return idx >= 0 ? idx : 0
-})
-const currentPatientTypeLabel = computed(() => {
-  const match = patientTypeOptions.find(o => o.value === formPatient.value.patientType)
-  return match ? match.label : '成人'
-})
-
-const admissionTypeIndex = computed(() => {
-  const idx = admissionTypeOptions.findIndex(o => o.value === formPatient.value.admissionType)
-  return idx >= 0 ? idx : 0
-})
-const currentAdmissionTypeLabel = computed(() => {
-  const match = admissionTypeOptions.find(o => o.value === formPatient.value.admissionType)
-  return match ? match.label : '平诊'
-})
-
-const currentWardPickerIndex = computed(() => {
-  const idx = wardList.value.findIndex(w => w.id === formPatient.value.wardId)
-  return idx >= 0 ? idx : 0
-})
-const currentWardPickerLabel = computed(() => {
-  const match = wardList.value.find(w => w.id === formPatient.value.wardId)
-  return match ? match.wardName : '选择病区'
-})
-
-const currentBedPickerIndex = computed(() => {
-  const idx = availableBeds.value.findIndex(b => b.id === formPatient.value.bedId)
-  return idx >= 0 ? idx : 0
-})
-
-const nursingLevelIndex = computed(() => {
-  const idx = nursingLevelOptions.findIndex(o => o.value === formPatient.value.nursingLevel)
-  return idx >= 0 ? idx : 2
-})
-const currentNursingLevelLabel = computed(() => {
-  const match = nursingLevelOptions.find(o => o.value === formPatient.value.nursingLevel)
-  return match ? match.label : '二级护理'
-})
-
-// 开启录入病患档案弹窗
-async function openAddPatientModal() {
-  uni.showLoading({ title: '加载中...' })
-  try {
-    if (wardList.value.length === 0) {
-      const wards = await getWardsApi()
-      wardList.value = wards || []
-    }
-  } catch (e) {
-    console.error('加载病区失败', e)
-  } finally {
-    uni.hideLoading()
-  }
-
-  const initialWardId = wardList.value[0]?.id || null
-  formPatient.value = {
-    hospitalNo: '',
-    patientName: '',
-    gender: 1,
-    age: 50,
-    patientType: 'ADULT',
-    admissionType: 'ROUTINE',
-    wardId: initialWardId,
-    bedId: null,
-    nursingLevel: 'LEVEL_2',
-    needIoRecordBool: true,
-    admissionDate: formatDate(),
-    diagnosis: ''
-  }
-  selectedTubes.value = []
-  if (initialWardId) {
-    await loadAvailableBeds(initialWardId)
-  }
+function openAddPatientModal() {
   showAddPatientModal.value = true
 }
 
-async function loadAvailableBeds(wardId) {
-  try {
-    const beds = await getBedsByWardApi(wardId)
-    // 筛选当前病区的空床
-    availableBeds.value = (beds || []).filter(b => b.status === 0)
-    selectedBed.value = availableBeds.value.length > 0 ? availableBeds.value[0] : null
-    formPatient.value.bedId = selectedBed.value ? selectedBed.value.id : null
-  } catch (e) {
-    console.error('加载空床异常', e)
-    availableBeds.value = []
-    selectedBed.value = null
-    formPatient.value.bedId = null
-  }
-}
-
-function onPatientTypePick(e) {
-  const idx = e.detail.value
-  formPatient.value.patientType = patientTypeOptions[idx].value
-}
-
-function onAdmissionTypePick(e) {
-  const idx = e.detail.value
-  formPatient.value.admissionType = admissionTypeOptions[idx].value
-}
-
-function onNursingLevelPick(e) {
-  const idx = e.detail.value
-  formPatient.value.nursingLevel = nursingLevelOptions[idx].value
-}
-
-async function onFormWardPick(e) {
-  const idx = e.detail.value
-  const targetW = wardList.value[idx]
-  if (targetW) {
-    formPatient.value.wardId = targetW.id
-    await loadAvailableBeds(targetW.id)
-  }
-}
-
-function onBedPick(e) {
-  const idx = e.detail.value
-  selectedBed.value = availableBeds.value[idx]
-  formPatient.value.bedId = selectedBed.value ? selectedBed.value.id : null
-}
-
-function toggleTube(tubeVal) {
-  const idx = selectedTubes.value.indexOf(tubeVal)
-  if (idx >= 0) {
-    selectedTubes.value.splice(idx, 1)
-  } else {
-    selectedTubes.value.push(tubeVal)
-  }
-}
-
-async function handleAddPatient() {
-  if (!formPatient.value.hospitalNo.trim()) {
-    uni.showToast({ title: '请填写住院号', icon: 'none' })
-    return
-  }
-  if (!formPatient.value.patientName.trim()) {
-    uni.showToast({ title: '请填写病患姓名', icon: 'none' })
-    return
-  }
-  if (!formPatient.value.wardId) {
-    uni.showToast({ title: '请选择所属病房', icon: 'none' })
-    return
-  }
-  if (!formPatient.value.bedId) {
-    uni.showToast({ title: '请选择所在空闲床位', icon: 'none' })
-    return
-  }
-
-  isPatientSaving.value = true
-  try {
-    const payload = {
-      hospitalNo: formPatient.value.hospitalNo.trim(),
-      patientName: formPatient.value.patientName.trim(),
-      gender: formPatient.value.gender,
-      age: Number(formPatient.value.age) || 50,
-      patientType: formPatient.value.patientType,
-      admissionType: formPatient.value.admissionType,
-      wardId: formPatient.value.wardId,
-      bedId: formPatient.value.bedId,
-      bedNo: selectedBed.value?.bedNo || '',
-      nursingLevel: formPatient.value.nursingLevel,
-      needIoRecord: formPatient.value.needIoRecordBool ? 1 : 0,
-      drainageTubes: selectedTubes.value.join(','),
-      admissionDate: formPatient.value.admissionDate,
-      diagnosis: formPatient.value.diagnosis.trim()
-    }
-    await createPatientApi(payload)
-    showAddPatientModal.value = false
-    uni.showModal({
-      title: '录入成功',
-      content: `已成功为【${payload.bedNo} - ${payload.patientName}】建立住院病患档案！是否立即前往病房工作台查看？`,
-      confirmText: '去工作台',
-      cancelText: '留在本页',
-      success: (res) => {
-        if (res.confirm) {
-          uni.switchTab({ url: '/pages/index/index' })
-        }
+function onPatientSaved() {
+  uni.showModal({
+    title: '建档成功',
+    content: '已成功建立住院病患档案，是否立即前往病房工作台查看？',
+    confirmText: '去工作台',
+    cancelText: '留在本页',
+    success: (res) => {
+      if (res.confirm) {
+        uni.switchTab({ url: '/pages/index/index' })
       }
-    })
-  } catch (e) {
-    console.error('建档异常', e)
-  } finally {
-    isPatientSaving.value = false
-  }
+    }
+  })
 }
 
 const roleClass = computed(() => {
