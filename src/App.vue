@@ -10,9 +10,9 @@ export default {
     // 弱网离线队列：网络恢复 / 回到前台时自动补传
     initOfflineSync()
 
-    // 1. 如果本地无有效 Token，直接重定向至图2所示的「独立微信登录页」
+    // 1. 合规要求：未登录时不强制跳转授权页，允许用户先进入首页浏览功能介绍与监测规范
     if (!userStore.token) {
-      uni.reLaunch({ url: '/pages/auth/login' })
+      syncRoleTabBar()
       return
     }
 
@@ -21,26 +21,23 @@ export default {
       const data = await userStore.refreshUserInfo()
       if (!data) {
         userStore.logout()
-        uni.reLaunch({ url: '/pages/auth/login' })
+        syncRoleTabBar()
         return
       }
 
       // 调整 TabBar
       syncRoleTabBar()
 
-      // 未绑定临床身份 -> 跳转至图3所示的「身份绑定与核验页」
-      if (!data.isBound) {
-        uni.reLaunch({ url: '/pages/auth/bind' })
-      } else if (data.role === 'PATIENT') {
+      if (data.isBound && data.role === 'PATIENT') {
         // 已绑定患者 -> 进入患者端
         uni.switchTab({ url: '/pages/patient-view/home' })
-      } else {
+      } else if (data.isBound) {
         // 已绑定护士长或护士 -> 进入工作台
         uni.switchTab({ url: '/pages/index/index' })
       }
     } catch (e) {
       userStore.logout()
-      uni.reLaunch({ url: '/pages/auth/login' })
+      syncRoleTabBar()
     }
   },
   onShow: function () {

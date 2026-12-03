@@ -1,5 +1,83 @@
 <template>
   <view class="container">
+    <!-- 未登录/未绑定：合规游客浏览态，先展示核心功能与临床参考规范，用户自主选择登录 -->
+    <view class="guest-home" v-if="!userStore.token || !userStore.isBound">
+      <view class="guest-hero">
+        <view class="guest-hero-top">
+          <view class="guest-logo">💧</view>
+          <view class="guest-hero-info">
+            <text class="guest-title">夜婷护记</text>
+            <text class="guest-subtitle">住院病患液体平衡监测与 24h 出入量记录工作台</text>
+          </view>
+        </view>
+        <view class="guest-action-row">
+          <button
+            v-if="!userStore.token"
+            class="guest-login-btn"
+            @tap="goToLoginFromGuest"
+          >登录 / 绑定临床身份</button>
+          <button
+            v-else
+            class="guest-login-btn"
+            @tap="goToBindFromGuest"
+          >前往绑定工号或病床</button>
+          <button class="guest-guide-btn" @tap="showClinicalGuideModal">查看监测规范</button>
+        </view>
+      </view>
+
+      <!-- 核心临床功能概览 -->
+      <view class="guest-card">
+        <view class="guest-card-title">核心护理功能</view>
+        <view class="guest-feature-grid">
+          <view class="guest-feature-item" @tap="handleGuestFeatureTap">
+            <text class="gf-icon">💧</text>
+            <text class="gf-name">24h 出入量录入</text>
+            <text class="gf-desc">饮水、输液、尿量、引流液快捷记账</text>
+          </view>
+          <view class="guest-feature-item" @tap="handleGuestFeatureTap">
+            <text class="gf-icon">⚠️</text>
+            <text class="gf-name">液体平衡预警</text>
+            <text class="gf-desc">少尿、无尿及出入失衡自动标红提醒</text>
+          </view>
+          <view class="guest-feature-item" @tap="handleGuestFeatureTap">
+            <text class="gf-icon">📅</text>
+            <text class="gf-name">排班与补液监护</text>
+            <text class="gf-desc">病区班次查询与输液进度实时跟踪</text>
+          </view>
+          <view class="guest-feature-item" @tap="handleGuestFeatureTap">
+            <text class="gf-icon">📒</text>
+            <text class="gf-name">活页交接班</text>
+            <text class="gf-desc">特殊事项汇总、接班签名留痕追溯</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 无需登录即可查阅的临床 24h 液体平衡参考标准 -->
+      <view class="guest-card">
+        <view class="guest-card-title">临床 24h 液体平衡参考标准</view>
+        <view class="guest-ref-list">
+          <view class="guest-ref-item">
+            <text class="ref-tag ok">正常成人尿量</text>
+            <text class="ref-val">1000 ~ 2000 ml / 24h（约 40 ~ 80 ml/h）</text>
+          </view>
+          <view class="guest-ref-item">
+            <text class="ref-tag warn">少尿警戒线</text>
+            <text class="ref-val">24h 尿量低于 400 ml 或每小时低于 17 ml</text>
+          </view>
+          <view class="guest-ref-item">
+            <text class="ref-tag danger">无尿危急值</text>
+            <text class="ref-val">24h 尿量低于 100 ml，需立即报告主管医师</text>
+          </view>
+          <view class="guest-ref-item">
+            <text class="ref-tag info">净平衡计算</text>
+            <text class="ref-val">24h 总入量（输液+饮水+鼻饲） − 24h 总出量（尿+引流+大便+呕吐）</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 已登录且已绑定：正式病房工作台 -->
+    <template v-else>
     <!-- 顶部病房选择与病区看板 -->
     <view class="header-card">
       <view class="top-meta">
@@ -507,6 +585,7 @@
         </view>
       </view>
     </view>
+    </template>
 
     <!-- 底部角色定制导航栏 -->
     <CustomTabBar current="index" />
@@ -903,20 +982,48 @@ const currentNursingLevelLabel = computed(() => {
   return match ? match.label : '二级护理'
 })
 
-async function checkLoginAndLoad() {
-  // 1. 未登录 -> 跳转至大厂规范登录页（图2）
+function goToLoginFromGuest() {
+  uni.navigateTo({ url: '/pages/auth/login' })
+}
+
+function goToBindFromGuest() {
+  uni.navigateTo({ url: '/pages/auth/bind' })
+}
+
+function handleGuestFeatureTap() {
   if (!userStore.token) {
-    uni.reLaunch({ url: '/pages/auth/login' })
+    uni.showModal({
+      title: '需要登录',
+      content: '该功能涉及院内患者护理数据，请先登录微信并核验临床身份后使用。',
+      confirmText: '去登录',
+      cancelText: '再看看',
+      success: (res) => {
+        if (res.confirm) {
+          uni.navigateTo({ url: '/pages/auth/login' })
+        }
+      }
+    })
+  } else {
+    uni.navigateTo({ url: '/pages/auth/bind' })
+  }
+}
+
+function showClinicalGuideModal() {
+  uni.showModal({
+    title: '临床液体平衡出入量监测规范',
+    content: '1. 入量统计范围：包含每日静脉输液、口服饮水、流质饮食、鼻饲管喂及输血等。\n2. 出量统计范围：包含尿量、各类引流液、大便含水量及呕吐物等。\n3. 统计周期：通常以每日 07:00 至次日 07:00 为完整 24 小时统计周期。\n4. 异常预警：24h 尿量 < 400ml 为少尿，< 100ml 为无尿，系统将自动标红提醒医护及时评估。',
+    showCancel: false,
+    confirmText: '我知道了'
+  })
+}
+
+async function checkLoginAndLoad() {
+  // 1. 合规要求：未登录或未绑定时不强制跳转，停留在首页展示游客浏览态
+  if (!userStore.token || !userStore.isBound) {
     return
   }
 
-  // 2. 严格核验：未绑定身份 -> 跳转到绑定页面（图3）
-  if (!userStore.isBound) {
-    uni.reLaunch({ url: '/pages/auth/bind' })
-    return
-  }
-
-  // 3. 患者角色定向到患者端专用视图
+  // 2. 患者角色定向到患者端专用视图
   if (userStore.isPatient) {
     uni.switchTab({ url: '/pages/patient-view/home' })
     return
@@ -1391,12 +1498,18 @@ function stopCorrectionPolling() {
 onShow(() => {
   syncRoleTabBar()
   syncOfflineMeta()
+  if (!userStore.token || !userStore.isBound) {
+    stopCorrectionPolling()
+    return
+  }
   if (userStore.isPatient) {
     uni.switchTab({ url: '/pages/patient-view/home' })
     return
   }
-  if (userStore.isBound && !userStore.isPatient && currentWard.value) {
+  if (currentWard.value) {
     loadWardData(currentWard.value.id)
+  } else {
+    loadWardsAndData()
   }
   startCorrectionPolling()
 })
@@ -3045,5 +3158,180 @@ onPullDownRefresh(async () => {
 .p-btn.confirm {
   background: #1677ff;
   color: #ffffff;
+}
+
+/* 游客浏览态样式 */
+.guest-home {
+  padding: 24rpx 24rpx 140rpx;
+}
+
+.guest-hero {
+  background: linear-gradient(135deg, #1677ff 0%, #0958d9 100%);
+  border-radius: 24rpx;
+  padding: 36rpx 32rpx;
+  color: #ffffff;
+  margin-bottom: 24rpx;
+  box-shadow: 0 10rpx 28rpx rgba(22, 119, 255, 0.22);
+}
+
+.guest-hero-top {
+  display: flex;
+  align-items: center;
+  margin-bottom: 28rpx;
+}
+
+.guest-logo {
+  width: 92rpx;
+  height: 92rpx;
+  border-radius: 22rpx;
+  background: rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48rpx;
+  margin-right: 22rpx;
+  flex-shrink: 0;
+}
+
+.guest-hero-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.guest-title {
+  font-size: 38rpx;
+  font-weight: 700;
+  color: #ffffff;
+  margin-bottom: 8rpx;
+}
+
+.guest-subtitle {
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.88);
+  line-height: 1.4;
+}
+
+.guest-action-row {
+  display: flex;
+  gap: 18rpx;
+}
+
+.guest-login-btn {
+  flex: 1.3;
+  height: 78rpx;
+  line-height: 78rpx;
+  background: #ffffff;
+  color: #1677ff;
+  font-size: 28rpx;
+  font-weight: 600;
+  border-radius: 40rpx;
+  margin: 0;
+}
+
+.guest-guide-btn {
+  flex: 1;
+  height: 78rpx;
+  line-height: 78rpx;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: 26rpx;
+  border-radius: 40rpx;
+  margin: 0;
+}
+
+.guest-card {
+  background: #ffffff;
+  border-radius: 20rpx;
+  padding: 28rpx;
+  margin-bottom: 24rpx;
+  box-shadow: 0 4rpx 16rpx rgba(15, 23, 42, 0.04);
+}
+
+.guest-card-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #1f2329;
+  margin-bottom: 20rpx;
+}
+
+.guest-feature-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18rpx;
+}
+
+.guest-feature-item {
+  background: #f7f9fc;
+  border-radius: 16rpx;
+  padding: 22rpx 18rpx;
+  display: flex;
+  flex-direction: column;
+}
+
+.gf-icon {
+  font-size: 36rpx;
+  margin-bottom: 10rpx;
+}
+
+.gf-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1f2329;
+  margin-bottom: 6rpx;
+}
+
+.gf-desc {
+  font-size: 22rpx;
+  color: #6b7280;
+  line-height: 1.4;
+}
+
+.guest-ref-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.guest-ref-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  padding: 16rpx 18rpx;
+  background: #f9fafb;
+  border-radius: 12rpx;
+}
+
+.ref-tag {
+  align-self: flex-start;
+  font-size: 22rpx;
+  font-weight: 600;
+  padding: 4rpx 14rpx;
+  border-radius: 8rpx;
+}
+
+.ref-tag.ok {
+  background: #e6f7ed;
+  color: #0f7b3e;
+}
+
+.ref-tag.warn {
+  background: #fff7e6;
+  color: #d46b08;
+}
+
+.ref-tag.danger {
+  background: #fff1f0;
+  color: #cf1322;
+}
+
+.ref-tag.info {
+  background: #e6f4ff;
+  color: #0958d9;
+}
+
+.ref-val {
+  font-size: 25rpx;
+  color: #374151;
+  line-height: 1.45;
 }
 </style>

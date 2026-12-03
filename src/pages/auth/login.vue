@@ -22,6 +22,11 @@
         <text class="btn-text">微信一键授权登录</text>
       </button>
 
+      <!-- 微信审核合规：允许用户暂不登录先浏览基础内容 -->
+      <button class="guest-browse-btn" @tap="goBackHome">
+        暂不登录，先浏览功能
+      </button>
+
       <!-- 隐私与服务协议 -->
       <view class="protocol-box" @tap="toggleAgreement">
         <text class="checkbox" :class="{ checked: isAgreed }">{{ isAgreed ? '✓' : '' }}</text>
@@ -98,6 +103,10 @@ async function handleLogin() {
   } finally {
     loading.value = false
   }
+}
+
+function goBackHome() {
+  uni.switchTab({ url: '/pages/index/index' })
 }
 
 function showProtocol() {
@@ -183,6 +192,21 @@ function showProtocol() {
 
 .wx-login-btn:active {
   background-color: #06ad56;
+}
+
+.guest-browse-btn {
+  width: 100%;
+  height: 84rpx;
+  line-height: 84rpx;
+  background-color: #f5f7fa;
+  color: #595959;
+  font-size: 28rpx;
+  border-radius: 48rpx;
+  margin-bottom: 32rpx;
+}
+
+.guest-browse-btn:active {
+  background-color: #e8ecf2;
 }
 
 .wx-icon {
