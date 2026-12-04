@@ -104,7 +104,7 @@ export function toggleBedHandoverStarApi(id) {
 }
 
 export function deleteBedHandoverNoteApi(id) {
-  return request({ url: `/v1/handover/bed-sheet/note/${id}`, method: 'DELETE' })
+  return request({ url: `/v1/handover/bed-sheet/note/${id}/delete`, method: 'POST' })
 }
 
 /**

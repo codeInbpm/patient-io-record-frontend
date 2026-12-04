@@ -180,18 +180,10 @@
           </view>
         </view>
 
-        <!-- 卡片底部操作按钮 -->
+        <!-- 卡片底部操作按钮（接班签名已统一收口至工作台「活页交班 / 接班签名」） -->
         <view class="card-footer-actions">
           <button class="action-btn outline" @tap="openHandoverDetail(item)">
-            调取交接单
-          </button>
-          
-          <button
-            class="action-btn confirm"
-            v-if="item.status === 'SUBMITTED' && !item.successorConfirmTime"
-            @tap="handleQuickConfirm(item)"
-          >
-            确认接班
+            查看特殊事项单
           </button>
         </view>
       </view>
@@ -377,7 +369,7 @@ const goToTodayHandover = () => {
   })
 }
 
-// 一键接班确认
+// 一键接班确认（后端自动复用最近手写签名，无需重复签名）
 const handleQuickConfirm = (item) => {
   uni.showModal({
     title: '确认接班',
@@ -386,7 +378,9 @@ const handleQuickConfirm = (item) => {
     success: async (res) => {
       if (res.confirm) {
         try {
-          await confirmSpecialHandoverApi(item.id)
+          await confirmSpecialHandoverApi(item.id, {
+            receiverName: currentNurseName.value
+          })
           uni.showToast({ title: '已确认接班', icon: 'success' })
           fetchHistory()
         } catch (e) {}

@@ -241,15 +241,34 @@
         @tap="goToDetail(p.id)"
       >
         <view class="card-top">
-          <view class="bed-badge">{{ p.bedNo }}</view>
-          <text class="patient-name">{{ p.patientName }}</text>
-          <text class="hospital-no">（住院号: {{ p.hospitalNo }}）</text>
+          <view class="card-top-left">
+            <view class="bed-badge">{{ p.bedNo }}</view>
+            <view class="patient-identity">
+              <text class="patient-name">{{ p.patientName }}</text>
+              <text class="hospital-no">住院号 {{ p.hospitalNo || '-' }}</text>
+            </view>
+          </view>
           <view class="status-tags">
-            <text class="tag duty" v-if="p.isMyDuty">在管责任</text>
-            <text class="tag readonly" v-else-if="!userStore.isHeadNurse">仅查阅</text>
-            <text class="tag non-io" v-if="p.needIoRecord === 0">非出入量监测</text>
-            <text class="tag bound" v-if="p.isBound">已绑微信</text>
-            <text class="tag alert" v-if="p.isAbnormal">异常报警</text>
+            <view class="tag duty" v-if="p.isMyDuty">
+              <text class="tag-dot"></text>
+              <text>在管责任</text>
+            </view>
+            <view class="tag readonly" v-else-if="!userStore.isHeadNurse">
+              <text class="tag-dot"></text>
+              <text>仅查阅</text>
+            </view>
+            <view class="tag alert" v-if="p.isAbnormal">
+              <text class="tag-dot"></text>
+              <text>异常报警</text>
+            </view>
+            <view class="tag non-io" v-if="p.needIoRecord === 0">
+              <text class="tag-dot"></text>
+              <text>非出入量监测</text>
+            </view>
+            <view class="tag bound" v-if="p.isBound">
+              <text class="tag-dot"></text>
+              <text>已绑微信</text>
+            </view>
           </view>
         </view>
 
@@ -521,14 +540,14 @@
       </view>
     </view>
 
-    <!-- 仿 Pad 端手持界面：护士当班自主认领/换班管辖床位弹窗 -->
+    <!-- 护士当班自主认领/换班管辖床位弹窗（统一系统清爽蓝色圆角样式） -->
     <view class="pad-modal-mask" v-if="showDutyBedModal" @tap="showDutyBedModal = false">
       <view class="pad-modal-window" @tap.stop>
-        <!-- 头部：信息图标 + 标题 + 关闭按钮 -->
+        <!-- 头部：标题 + 已选计数 + 关闭按钮 -->
         <view class="pad-modal-header">
           <view class="pad-header-left">
-            <view class="pad-info-circle">i</view>
-            <text class="pad-modal-title">选择床位</text>
+            <text class="pad-modal-title">选择管辖床位</text>
+            <text class="pad-selected-pill">已选 {{ selectedDutyBedIds.length }} 床</text>
           </view>
           <text class="pad-close-btn" @tap="showDutyBedModal = false">✕</text>
         </view>
@@ -538,39 +557,40 @@
           <text class="pad-notice-text">💡 勾选床位接班即可开始记录出入量，最后交班打勾者为该床位责任护士。</text>
         </view>
 
-        <!-- 床位列表（仿Pad带室、床号、Checkbox） -->
+        <!-- 床位列表 -->
         <scroll-view scroll-y class="pad-bed-scroll">
-          <view 
-            v-for="b in dutyBedList" 
-            :key="b.bedId"
-            :class="['pad-bed-item', selectedDutyBedIds.includes(b.bedId) ? 'pad-item-checked' : '']"
-            @tap="toggleDutyBed(b.bedId)"
-          >
-            <view class="pad-room-label">室</view>
-            <view class="pad-bed-content">
-              <view class="pad-bed-line1">
-                <text class="pad-bed-number">{{ b.bedNo }}</text>
-                <text :class="['pad-patient-chip', !b.patientId ? 'chip-empty' : '']">
-                  {{ b.patientName || '（空床）' }}
-                </text>
+          <view class="pad-bed-list-inner">
+            <view 
+              v-for="b in dutyBedList" 
+              :key="b.bedId"
+              :class="['pad-bed-item', selectedDutyBedIds.includes(b.bedId) ? 'pad-item-checked' : '']"
+              @tap="toggleDutyBed(b.bedId)"
+            >
+              <view class="pad-bed-badge">{{ b.bedNo }}</view>
+              <view class="pad-bed-content">
+                <view class="pad-bed-line1">
+                  <text :class="['pad-patient-chip', !b.patientId ? 'chip-empty' : '']">
+                    {{ b.patientName || '空床' }}
+                  </text>
+                </view>
+                <view class="pad-bed-line2" v-if="b.currentNurseName">
+                  <text class="pad-other-nurse">当前在管：{{ b.currentNurseName }}</text>
+                </view>
               </view>
-              <view class="pad-bed-line2" v-if="b.currentNurseName">
-                <text class="pad-other-nurse">当前在管：{{ b.currentNurseName }}</text>
+              <view class="pad-checkbox-col">
+                <view :class="['pad-checkbox-square', selectedDutyBedIds.includes(b.bedId) ? 'checked' : '']">
+                  <text v-if="selectedDutyBedIds.includes(b.bedId)" class="pad-check-v">✓</text>
+                </view>
               </view>
             </view>
-            <view class="pad-checkbox-col">
-              <view :class="['pad-checkbox-square', selectedDutyBedIds.includes(b.bedId) ? 'checked' : '']">
-                <text v-if="selectedDutyBedIds.includes(b.bedId)" class="pad-check-v">✓</text>
-              </view>
-            </view>
-          </view>
 
-          <view class="pad-empty-box" v-if="dutyBedList.length === 0">
-            <text>当前病区暂无床位</text>
+            <view class="pad-empty-box" v-if="dutyBedList.length === 0">
+              <text>当前病区暂无床位</text>
+            </view>
           </view>
         </scroll-view>
 
-        <!-- 底部控制栏：全选复选框 + 确定 + 退出（与 Pad 照片完全一致） -->
+        <!-- 底部控制栏 -->
         <view class="pad-modal-footer">
           <view class="pad-select-all-box" @tap="toggleSelectAllDutyBeds">
             <view :class="['pad-checkbox-square', 'pad-small-check', isAllDutyBedsSelected ? 'checked' : '']">
@@ -579,8 +599,8 @@
             <text class="pad-select-all-text">全选</text>
           </view>
           <view class="pad-footer-actions">
-            <button class="pad-btn pad-confirm-btn" :loading="isDutyBedSaving" @tap="handleSaveDutyBeds">确定</button>
-            <button class="pad-btn pad-exit-btn" @tap="showDutyBedModal = false">退出</button>
+            <button class="pad-btn pad-exit-btn" @tap="showDutyBedModal = false">取消</button>
+            <button class="pad-btn pad-confirm-btn" :loading="isDutyBedSaving" @tap="handleSaveDutyBeds">确认保存</button>
           </view>
         </view>
       </view>
@@ -1860,62 +1880,125 @@ onPullDownRefresh(async () => {
 
 .patient-card {
   background: #ffffff;
-  border-radius: 16rpx;
-  padding: 24rpx;
-  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.05);
+  border-radius: 24rpx;
+  padding: 28rpx;
+  box-shadow: 0 6rpx 24rpx rgba(15, 23, 42, 0.05);
+  border: 1rpx solid #f1f5f9;
 }
 
 .card-top {
   display: flex;
-  align-items: center;
-  margin-bottom: 10rpx;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 16rpx;
+}
+
+.card-top-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 18rpx;
 }
 
 .bed-badge {
-  background: #e6f4ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  min-width: 98rpx;
+  min-height: 88rpx;
+  background: #edf4ff;
   color: #1677ff;
-  font-weight: bold;
-  padding: 4rpx 14rpx;
-  border-radius: 8rpx;
-  font-size: 26rpx;
-  margin-right: 14rpx;
+  font-weight: 700;
+  padding: 0 18rpx;
+  border-radius: 18rpx;
+  font-size: 30rpx;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.patient-identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6rpx;
 }
 
 .patient-name {
-  font-size: 32rpx;
-  font-weight: bold;
-  color: #262626;
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #111827;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .hospital-no {
   font-size: 26rpx;
-  color: #8c8c8c;
-  margin-left: 8rpx;
+  color: #64748b;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status-tags {
-  margin-left: auto;
   display: flex;
-  gap: 8rpx;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10rpx;
+  flex-shrink: 0;
 }
 
 .tag {
-  font-size: 22rpx;
-  padding: 2rpx 10rpx;
-  border-radius: 6rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 23rpx;
+  font-weight: 700;
+  min-width: 144rpx;
+  height: 46rpx;
+  padding: 0 18rpx;
+  border-radius: 12rpx;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+.tag-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .tag.bound {
-  background: #f6ffed;
-  color: #52c41a;
-  border: 1px solid #b7eb8f;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1rpx solid #dbeafe;
+}
+.tag.bound .tag-dot {
+  background: #3b82f6;
 }
 
 .tag.alert {
-  background: #fff2f0;
-  color: #ff4d4f;
-  border: 1px solid #ffccc7;
-  font-weight: 500;
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1rpx solid #fecaca;
+}
+.tag.alert .tag-dot {
+  background: #ef4444;
 }
 
 .patient-alert-banner {
@@ -2508,23 +2591,32 @@ onPullDownRefresh(async () => {
   flex-shrink: 0;
 }
 
-/* 标签样式增强 */
+/* 标签样式增强（对齐患者卡片视觉规范：圆点 + 柔和底色 + 加粗字体） */
 .tag.duty {
-  background: #f6ffed;
-  color: #52c41a;
-  border: 1px solid #b7eb8f;
+  background: #ecfdf3;
+  color: #15803d;
+  border: 1rpx solid #d1fae5;
+}
+.tag.duty .tag-dot {
+  background: #22c55e;
 }
 
 .tag.readonly {
-  background: #f5f5f5;
-  color: #8c8c8c;
-  border: 1px solid #d9d9d9;
+  background: #f3f4f6;
+  color: #6b7280;
+  border: 1rpx solid #e5e7eb;
+}
+.tag.readonly .tag-dot {
+  background: #9ca3af;
 }
 
 .tag.non-io {
-  background: #fafafa;
-  color: #8c8c8c;
-  border: 1px dashed #d9d9d9;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1rpx solid #e2e8f0;
+}
+.tag.non-io .tag-dot {
+  background: #94a3b8;
 }
 
 .text-danger {
@@ -2553,11 +2645,11 @@ onPullDownRefresh(async () => {
   width: 320rpx;
 }
 
-/* ================= 仿 Pad 端床位选择弹窗样式 ================= */
+/* ================= 选择管辖床位弹窗样式（统一系统清爽蓝色风格） ================= */
 .pad-modal-mask {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(15, 23, 42, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2568,16 +2660,16 @@ onPullDownRefresh(async () => {
   background: #ffffff;
   width: 90%;
   max-width: 680rpx;
-  border-radius: 12rpx;
+  border-radius: 24rpx;
   overflow: hidden;
-  box-shadow: 0 12rpx 36rpx rgba(0, 0, 0, 0.3);
+  box-shadow: 0 16rpx 44rpx rgba(15, 23, 42, 0.18);
   display: flex;
   flex-direction: column;
 }
 
 .pad-modal-header {
-  background: #3b4252;
-  padding: 24rpx 28rpx;
+  background: linear-gradient(135deg, #1677ff 0%, #3b82f6 100%);
+  padding: 26rpx 28rpx;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2586,139 +2678,151 @@ onPullDownRefresh(async () => {
 .pad-header-left {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-}
-
-.pad-info-circle {
-  width: 36rpx;
-  height: 36rpx;
-  background: #1890ff;
-  color: #ffffff;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 24rpx;
-  font-weight: bold;
-  font-family: serif;
+  gap: 14rpx;
 }
 
 .pad-modal-title {
   color: #ffffff;
   font-size: 32rpx;
-  font-weight: 500;
-  letter-spacing: 2rpx;
+  font-weight: 600;
+}
+
+.pad-selected-pill {
+  font-size: 22rpx;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.22);
+  padding: 4rpx 14rpx;
+  border-radius: 20rpx;
 }
 
 .pad-close-btn {
-  color: #d8dee9;
+  color: rgba(255, 255, 255, 0.9);
   font-size: 32rpx;
   padding: 4rpx 12rpx;
 }
 
 .pad-notice-bar {
-  background: #fffbe6;
-  border-bottom: 1px solid #ffe58f;
+  background: #eff6ff;
+  border-bottom: 1rpx solid #dbeafe;
   padding: 14rpx 24rpx;
 }
 
 .pad-notice-text {
   font-size: 22rpx;
-  color: #d46b08;
-  line-height: 1.4;
+  color: #1d4ed8;
+  line-height: 1.5;
 }
 
 .pad-bed-scroll {
   max-height: 640rpx;
   min-height: 300rpx;
-  background: #eceff4;
+  background: #f5f7fa;
+}
+
+.pad-bed-list-inner {
+  padding: 16rpx 20rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
 }
 
 .pad-bed-item {
   display: flex;
   align-items: center;
-  background: #f4f6f9;
-  border-bottom: 1px solid #e5e9f0;
-  padding: 22rpx 24rpx;
-  transition: background-color 0.15s ease;
+  background: #ffffff;
+  border: 2rpx solid #e8eef5;
+  border-radius: 16rpx;
+  padding: 20rpx 22rpx;
+  transition: all 0.15s ease;
 }
 
 .pad-bed-item:active {
-  background: #e5e9f0;
+  background: #f0f7ff;
 }
 
 .pad-bed-item.pad-item-checked {
-  background: #ffffff;
+  background: #f0f7ff;
+  border-color: #91caff;
 }
 
-.pad-room-label {
-  font-size: 28rpx;
-  color: #4c566a;
-  width: 70rpx;
-  font-weight: 500;
+.pad-bed-badge {
+  min-width: 96rpx;
+  padding: 8rpx 14rpx;
+  border-radius: 10rpx;
+  background: #e6f4ff;
+  color: #1677ff;
+  font-size: 26rpx;
+  font-weight: 700;
+  text-align: center;
+  margin-right: 18rpx;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pad-bed-item.pad-item-checked .pad-bed-badge {
+  background: #1677ff;
+  color: #ffffff;
 }
 
 .pad-bed-content {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4rpx;
+  gap: 6rpx;
 }
 
 .pad-bed-line1 {
   display: flex;
   align-items: center;
-  gap: 12rpx;
-}
-
-.pad-bed-number {
-  font-size: 30rpx;
-  color: #2e3440;
-  font-weight: bold;
+  gap: 10rpx;
 }
 
 .pad-patient-chip {
-  font-size: 24rpx;
-  color: #2e3440;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1f2937;
 }
 
 .pad-patient-chip.chip-empty {
-  color: #8c8c8c;
+  color: #9ca3af;
+  font-weight: 400;
 }
 
 .pad-other-nurse {
   font-size: 22rpx;
-  color: #00897b;
+  color: #1677ff;
 }
 
 .pad-checkbox-col {
-  padding-left: 20rpx;
+  padding-left: 16rpx;
+  flex-shrink: 0;
 }
 
 .pad-checkbox-square {
-  width: 44rpx;
-  height: 44rpx;
-  border: 2px solid #8c8c8c;
+  width: 42rpx;
+  height: 42rpx;
+  border: 2rpx solid #cbd5e1;
   background: #ffffff;
-  border-radius: 6rpx;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .pad-checkbox-square.checked {
-  background: #00897b;
-  border-color: #00897b;
+  background: #1677ff;
+  border-color: #1677ff;
 }
 
 .pad-checkbox-square.pad-small-check {
-  width: 38rpx;
-  height: 38rpx;
+  width: 36rpx;
+  height: 36rpx;
 }
 
 .pad-check-v {
   color: #ffffff;
-  font-size: 30rpx;
+  font-size: 26rpx;
   font-weight: bold;
   line-height: 1;
 }
@@ -2726,66 +2830,69 @@ onPullDownRefresh(async () => {
 .pad-empty-box {
   padding: 60rpx 0;
   text-align: center;
-  color: #8c8c8c;
+  color: #9ca3af;
   font-size: 26rpx;
 }
 
-/* 仿Pad底部条 */
+/* 弹窗底部栏 */
 .pad-modal-footer {
-  background: #e5e9f0;
-  padding: 18rpx 24rpx;
+  background: #ffffff;
+  padding: 20rpx 24rpx;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-top: 1px solid #d8dee9;
+  border-top: 1rpx solid #eef2f6;
 }
 
 .pad-select-all-box {
   display: flex;
   align-items: center;
-  gap: 14rpx;
+  gap: 12rpx;
 }
 
 .pad-select-all-text {
-  font-size: 28rpx;
-  color: #2e3440;
+  font-size: 26rpx;
+  color: #374151;
   font-weight: 500;
 }
 
 .pad-footer-actions {
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: 16rpx;
 }
 
 .pad-btn {
   margin: 0;
-  height: 72rpx;
-  line-height: 72rpx;
-  font-size: 28rpx;
-  border-radius: 8rpx;
+  height: 70rpx;
+  line-height: 70rpx;
+  font-size: 26rpx;
+  font-weight: 500;
+  border-radius: 35rpx;
   min-width: 140rpx;
-  padding: 0 30rpx;
+  padding: 0 28rpx;
+}
+
+.pad-btn::after {
+  border: none;
 }
 
 .pad-confirm-btn {
-  background: #ffffff;
-  color: #2e3440;
-  border: 1px solid #c0c6cf;
+  background: linear-gradient(135deg, #1677ff, #3b82f6);
+  color: #ffffff;
 }
 
 .pad-confirm-btn:active {
-  background: #e2e6eb;
+  opacity: 0.88;
 }
 
 .pad-exit-btn {
-  background: #e5e9f0;
-  color: #4c566a;
-  border: 1px solid #c0c6cf;
+  background: #f3f4f6;
+  color: #4b5563;
 }
 
 .pad-exit-btn:active {
-  background: #d8dee9;
+  background: #e5e7eb;
 }
 
 /* 切换病房弹窗样式 */

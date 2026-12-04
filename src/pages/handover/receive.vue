@@ -26,8 +26,11 @@
         >
           <view class="p-top">
             <text class="p-title">{{ item.shiftDate }} · {{ item.shiftTypeLabel }}</text>
-            <text class="p-badge" :class="item.status === 'SUBMITTED' ? 'todo' : 'done'">
-              {{ item.status === 'SUBMITTED' ? '待签名' : '已确认' }}
+            <text
+              class="p-badge"
+              :class="item.status === 'CONFIRMED' ? 'done' : item.canSign ? 'todo' : 'waiting'"
+            >
+              {{ item.status === 'CONFIRMED' ? '已确认' : item.canSign ? '待我签名' : '待对方签名' }}
             </text>
           </view>
           <text class="p-sub">{{ item.wardName || '病区' }}（在院 {{ item.patientCount || 0 }} 人）</text>
@@ -36,15 +39,18 @@
           </text>
           <text class="p-sub" v-if="item.targetReceiverNames">
             指定接班：{{ item.targetReceiverNames }}
-            <text v-if="item.assignedToMe && item.status === 'SUBMITTED'" style="color:#dc2626;font-weight:700;margin-left:8rpx;">[指定给您]</text>
+            <text v-if="item.canSign && item.status === 'SUBMITTED'" style="color:#dc2626;font-weight:700;margin-left:8rpx;">[指定给您]</text>
           </text>
           <view class="p-foot" v-if="item.status === 'CONFIRMED'">
             <text class="p-signed">
               ✓ {{ item.receiverName || '接班护士' }} {{ fmtTime(item.receiveTime) }} 已签名接班<template v-if="item.handoverBedCount">（已自动移交 {{ item.handoverBedCount }} 床）</template>
             </text>
           </view>
-          <view class="p-foot" v-else>
+          <view class="p-foot" v-else-if="item.canSign">
             <text class="p-todo">点击核对并签名 ›</text>
+          </view>
+          <view class="p-foot" v-else>
+            <text class="p-wait">等待 {{ item.targetReceiverNames || '接班护士' }} 签名确认（点击查看） ›</text>
           </view>
         </view>
       </view>
@@ -124,8 +130,8 @@
         <view class="sign-missing" v-else>该记录由旧版本确认，未采集电子签名</view>
       </view>
 
-      <!-- 待签名：画板 -->
-      <view class="card" v-else>
+      <!-- 待签名且当前用户是指定接班人：显示手写画板 -->
+      <view class="card" v-else-if="current.canSign">
         <view class="card-title">
           <text class="dot blue"></text>
           <text>接班护士签名</text>
@@ -170,6 +176,17 @@
           {{ submitting ? '提交中…' : '确认接班' }}
         </button>
         <text class="submit-tip">签名将随交班记录一并归档，确认后不可撤销</text>
+      </view>
+
+      <!-- 待签名但当前用户不是指定接班人（如交班人本人查看）：仅展示等待提示，不显示签字框 -->
+      <view class="card wait-other-card" v-else>
+        <view class="card-title">
+          <text class="dot amber"></text>
+          <text>等待接班护士签名</text>
+        </view>
+        <text class="wait-other-text">
+          本班交班已由「{{ current.submitByName || '交班护士' }}」提交，指定由「{{ current.targetReceiverNames || '下一班接班护士' }}」接班。需由指定接班人本人登录后手写签名确认，无需交班人签字。
+        </text>
       </view>
 
       <view class="back-row" v-if="pending.length > 0">
@@ -368,8 +385,10 @@ async function openDetail(id) {
     hasInk.value = false
     agreed.value = false
     await nextTick()
-    // 画布是原生组件，要等渲染完成后再取尺寸
-    setTimeout(initCanvas, 80)
+    if (data && data.status === 'SUBMITTED' && data.canSign) {
+      // 画布是原生组件，要等渲染完成后再取尺寸
+      setTimeout(initCanvas, 80)
+    }
   } catch (e) {
     uni.showToast({ title: e?.message || '交班详情加载失败', icon: 'none' })
   } finally {
@@ -435,8 +454,8 @@ onLoad((options) => {
       openDetail(id)
       return
     }
-    // 只有一个待签名的班次时直接进入签名页，少一次点击
-    const todos = pending.value.filter((i) => i.status === 'SUBMITTED')
+    // 只有一个需要当前护士签名的班次时直接进入签名页，少一次点击
+    const todos = pending.value.filter((i) => i.status === 'SUBMITTED' && i.canSign)
     if (todos.length === 1) {
       openDetail(todos[0].id)
     }
@@ -444,7 +463,7 @@ onLoad((options) => {
 })
 
 onReady(() => {
-  if (current.value && current.value.status === 'SUBMITTED') {
+  if (current.value && current.value.status === 'SUBMITTED' && current.value.canSign) {
     initCanvas()
   }
 })
@@ -510,6 +529,10 @@ onReady(() => {
   background: #fff1f0;
   color: #cf1322;
 }
+.p-badge.waiting {
+  background: #fff7e6;
+  color: #d46b08;
+}
 .p-badge.done {
   background: #f0f5ff;
   color: #1d39c4;
@@ -530,9 +553,22 @@ onReady(() => {
   color: #1677ff;
   font-weight: 600;
 }
+.p-wait {
+  font-size: 24rpx;
+  color: #6b7280;
+}
 .p-signed {
   font-size: 24rpx;
   color: #15803d;
+}
+.wait-other-card {
+  border-left: 8rpx solid #fa8c16;
+  background: #fffdf5;
+}
+.wait-other-text {
+  font-size: 25rpx;
+  color: #7c2d12;
+  line-height: 1.7;
 }
 
 /* ---------- 摘要卡 ---------- */

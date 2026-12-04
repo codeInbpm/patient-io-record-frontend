@@ -22,9 +22,14 @@
       <view class="filter-panel">
         <view class="panel-header">
           <text class="panel-title">出入量多维综合查询</text>
-          <button class="filter-toggle-btn" size="mini" @tap="showFilterMore = !showFilterMore">
-            {{ showFilterMore ? '收起筛选 ▲' : '更多筛选 ▼' }}
-          </button>
+          <view class="filter-toggle-btn" @tap="showFilterMore = !showFilterMore">
+            <text>{{ showFilterMore ? '收起筛选' : '更多筛选' }}</text>
+            <image
+              :class="['toggle-chevron', showFilterMore ? 'up' : '']"
+              src="/static/icons/chevron-down.svg"
+              mode="aspectFit"
+            />
+          </view>
         </view>
 
         <!-- 1) 病患范围选择（支持多选/全选） -->
@@ -32,7 +37,10 @@
           <text class="filter-label">查询病患：</text>
           <view class="patient-select-box" @tap="openPatientModal">
             <text class="patient-select-text">{{ selectedPatientsDisplayText }}</text>
-            <text class="patient-select-arrow">⚙️ 勾选病患</text>
+            <view class="patient-select-arrow">
+              <image class="inline-svg-icon" src="/static/icons/checkbox-gray.svg" mode="aspectFit" />
+              <text>勾选病患</text>
+            </view>
           </view>
         </view>
 
@@ -134,7 +142,7 @@
           </view>
 
           <!-- 预警状态快速筛选 -->
-          <view class="filter-row">
+          <view class="filter-row filter-row-top">
             <text class="filter-label">预警异常：</text>
             <view class="option-chips">
               <text 
@@ -144,7 +152,7 @@
               <text 
                 :class="['opt-chip', filterAlertStatus === 'ABNORMAL' ? 'active alert-chip' : '']"
                 @tap="filterAlertStatus = 'ABNORMAL'"
-              >🚨 仅看异常</text>
+              >仅看异常</text>
               <text 
                 :class="['opt-chip', filterAlertStatus === 'URINE' ? 'active alert-chip' : '']"
                 @tap="filterAlertStatus = 'URINE'"
@@ -157,35 +165,52 @@
           </view>
 
           <!-- 搜索关键词 -->
-          <view class="filter-row">
+          <view class="filter-row filter-row-last">
             <text class="filter-label">关键词：</text>
             <input 
               class="keyword-input" 
               v-model="keyword" 
               placeholder="搜索患者姓名/床号/品名/护士" 
+              placeholder-class="keyword-ph"
               confirm-type="search"
               @confirm="handleSearch"
             />
           </view>
         </view>
 
-        <!-- 4) 操作按钮栏：查询、重置、导出Excel -->
+        <!-- 4) 操作按钮栏：查询、重置、导出Excel（配色分层 + 1.8px 线性 SVG 图标） -->
         <view class="action-btn-row">
-          <button class="btn btn-reset" size="mini" @tap="handleReset">重置</button>
-          <button class="btn btn-search" size="mini" type="primary" @tap="handleSearch">
-            {{ loading ? '查询中...' : '🔍 立即查询' }}
-          </button>
-          <button class="btn btn-export" size="mini" @tap="handleExportExcel">
-            📥 导出Excel
-          </button>
+          <view class="btn btn-reset" @tap="handleReset">
+            <text>重置</text>
+          </view>
+          <view class="btn btn-search" @tap="handleSearch">
+            <image class="btn-svg-icon" src="/static/icons/search-white.svg" mode="aspectFit" />
+            <text>{{ loading ? '查询中...' : '立即查询' }}</text>
+          </view>
+          <view class="btn btn-export" @tap="handleExportExcel">
+            <image class="btn-svg-icon" src="/static/icons/file-download-green.svg" mode="aspectFit" />
+            <text>导出Excel</text>
+          </view>
         </view>
 
-        <!-- 5) 预警图例说明条 -->
+        <!-- 5) 预警图例说明条（SVG 线性三角警告 + 左侧圆点） -->
         <view class="legend-bar">
-          <text class="l-title">⚠️ 预警提示：</text>
-          <text class="l-tag tag-red">🔴 24h少尿(＜400ml)</text>
-          <text class="l-tag tag-red">🔴 差值＞1000ml</text>
-          <text class="l-tag tag-yellow">🟡 输液＞3000ml</text>
+          <view class="l-title">
+            <image class="inline-svg-icon" src="/static/icons/alert-triangle-amber.svg" mode="aspectFit" />
+            <text>预警提示：</text>
+          </view>
+          <view class="l-tag tag-red">
+            <text class="l-dot dot-red"></text>
+            <text>24h少尿(＜400ml)</text>
+          </view>
+          <view class="l-tag tag-red">
+            <text class="l-dot dot-red"></text>
+            <text>差值 ＞1000ml</text>
+          </view>
+          <view class="l-tag tag-yellow">
+            <text class="l-dot dot-amber"></text>
+            <text>输液 ＞3000ml</text>
+          </view>
         </view>
       </view>
 
@@ -349,11 +374,13 @@
             :key="item.category + item.id"
             @tap="item.patientId && goToPatientDetail(item.patientId)"
           >
-            <view class="r-left">
-              <text :class="['badge-cat', item.category.toLowerCase()]">
-                {{ item.category === 'INTAKE' ? '入' : '出' }}
-              </text>
+            <!-- 左侧满高彩色标识条 -->
+            <view :class="['r-left', item.category.toLowerCase()]">
+              <text class="r-cat-big">{{ item.category === 'INTAKE' ? '入' : '出' }}</text>
+              <text class="r-cat-small">{{ item.category === 'INTAKE' ? '入量' : '出量' }}</text>
             </view>
+
+            <!-- 中间核心数据区 -->
             <view class="r-main">
               <view class="r-top">
                 <view class="patient-meta">
@@ -365,9 +392,10 @@
                     {{ item.alertTag }}
                   </text>
                 </view>
-                <text :class="['r-amount', item.category.toLowerCase()]">
-                  {{ item.category === 'INTAKE' ? '+' : '-' }}{{ item.amount }} ml
-                </text>
+                <view :class="['r-amount', item.category.toLowerCase()]">
+                  <text class="r-amount-num">{{ item.category === 'INTAKE' ? '' : '-' }}{{ item.amount }}</text>
+                  <text class="r-amount-unit">ml</text>
+                </view>
               </view>
 
               <view class="r-sub">
@@ -376,10 +404,10 @@
                 <text :class="['r-recorder', item.recorderRole === 'PATIENT' ? 'patient' : 'nurse']">
                   {{ item.recorderText || (item.recorderRole === 'PATIENT' ? '患者本人录入' : (item.recorderName ? item.recorderName + '录入' : '护士录入')) }}
                 </text>
-                <text class="r-nature" v-if="item.natureOrColor">性状: {{ item.natureOrColor }}</text>
+                <text class="r-nature" v-if="item.natureOrColor">性状：{{ item.natureOrColor }}</text>
               </view>
 
-              <view class="r-remark" v-if="item.remark">备注: {{ item.remark }}</view>
+              <view class="r-remark" v-if="item.remark">备注：{{ item.remark }}</view>
             </view>
           </view>
 
@@ -708,12 +736,22 @@ function switchToCustomDate() {
 }
 
 function onStartDateChange(e) {
-  startDate.value = e.detail.value
+  const val = e.detail.value
+  startDate.value = val
+  if (endDate.value && val > endDate.value) {
+    endDate.value = val
+    uni.showToast({ title: '开始日期不能晚于结束日期，已自动同步结束日期', icon: 'none' })
+  }
   handleSearch()
 }
 
 function onEndDateChange(e) {
-  endDate.value = e.detail.value
+  const val = e.detail.value
+  endDate.value = val
+  if (startDate.value && val < startDate.value) {
+    startDate.value = val
+    uni.showToast({ title: '结束日期不能早于开始日期，已自动同步开始日期', icon: 'none' })
+  }
   handleSearch()
 }
 
@@ -1021,15 +1059,39 @@ onShow(() => {
 }
 
 .filter-toggle-btn {
-  font-size: 22rpx;
-  color: #1677ff;
-  background: #f0f5ff;
-  border: 1px solid #adc6ff;
-  border-radius: 20rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: #475569;
+  background: #ffffff;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 28rpx;
   margin: 0;
-  padding: 0 16rpx;
-  height: 44rpx;
-  line-height: 42rpx;
+  padding: 0 22rpx;
+  height: 54rpx;
+  line-height: 1;
+}
+
+.toggle-chevron {
+  display: block;
+  width: 24rpx;
+  height: 24rpx;
+  transition: transform 0.2s ease;
+}
+
+.toggle-chevron.up {
+  transform: rotate(180deg);
+}
+
+.inline-svg-icon {
+  display: block;
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
 }
 
 .filter-row {
@@ -1043,6 +1105,7 @@ onShow(() => {
   color: #4b5563;
   width: 140rpx;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .patient-select-box {
@@ -1066,10 +1129,19 @@ onShow(() => {
 }
 
 .patient-select-arrow {
-  font-size: 22rpx;
-  color: #1677ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  font-size: 24rpx;
+  line-height: 1;
+  color: #64748b;
   flex-shrink: 0;
   margin-left: 12rpx;
+}
+
+.patient-select-arrow text {
+  line-height: 1;
 }
 
 /* 时间选择分段器 */
@@ -1107,35 +1179,39 @@ onShow(() => {
 .custom-date-container {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 16rpx;
+  justify-content: space-between;
+  gap: 12rpx;
   margin-top: 14rpx;
   background: #f8fafc;
-  padding: 12rpx;
+  padding: 12rpx 14rpx;
   border-radius: 12rpx;
   border: 1px dashed #cbd5e1;
 }
 
 .picker-pill {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8rpx;
+  justify-content: center;
+  gap: 6rpx;
   background: #ffffff;
   border: 1px solid #d1d5db;
-  padding: 8rpx 16rpx;
-  border-radius: 8rpx;
+  padding: 10rpx 16rpx;
+  border-radius: 10rpx;
   font-size: 24rpx;
+  white-space: nowrap;
 }
 
 .p-tip {
   color: #94a3b8;
   font-size: 22rpx;
+  white-space: nowrap;
 }
 
 .p-date {
   color: #1e293b;
-  font-weight: 500;
+  font-weight: 600;
   font-size: 24rpx;
+  white-space: nowrap;
 }
 
 .p-icon {
@@ -1146,26 +1222,50 @@ onShow(() => {
   font-size: 24rpx;
   color: #94a3b8;
   font-weight: bold;
+  flex-shrink: 0;
 }
 
 .extra-filters {
   background: #f9fafb;
-  padding: 16rpx;
+  padding: 18rpx 16rpx;
   border-radius: 12rpx;
   margin-bottom: 16rpx;
 }
 
+.filter-row-top {
+  align-items: flex-start;
+}
+
+.filter-row-top .filter-label {
+  height: 52rpx;
+  line-height: 52rpx;
+}
+
+.filter-row-last {
+  margin-bottom: 0;
+}
+
 .option-chips {
+  flex: 1;
+  min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   gap: 12rpx;
 }
 
 .opt-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
   font-size: 24rpx;
   color: #4b5563;
   background: #e5e7eb;
-  padding: 6rpx 20rpx;
-  border-radius: 20rpx;
+  height: 52rpx;
+  padding: 0 22rpx;
+  border-radius: 26rpx;
+  line-height: 1;
+  box-sizing: border-box;
 }
 
 .opt-chip.active {
@@ -1176,49 +1276,74 @@ onShow(() => {
 
 .keyword-input {
   flex: 1;
+  height: 64rpx;
+  min-height: 64rpx;
+  line-height: 64rpx;
   background: #ffffff;
-  border: 1px solid #d1d5db;
-  border-radius: 8rpx;
-  padding: 8rpx 16rpx;
+  border: 1rpx solid #d1d5db;
+  border-radius: 10rpx;
+  padding: 0 20rpx;
+  font-size: 24rpx;
+  color: #1f2937;
+  box-sizing: border-box;
+}
+
+.keyword-ph {
+  color: #9ca3af;
   font-size: 24rpx;
 }
 
 .action-btn-row {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
   gap: 16rpx;
-  margin-top: 10rpx;
+  margin-top: 16rpx;
 }
 
 .btn {
-  font-size: 26rpx;
-  border-radius: 30rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  font-size: 27rpx;
+  font-weight: 600;
+  border-radius: 38rpx;
   margin: 0;
-  padding: 0 24rpx;
-  height: 60rpx;
-  line-height: 58rpx;
+  height: 76rpx;
+  line-height: 1;
   text-align: center;
   box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.btn-svg-icon {
+  display: block;
+  width: 30rpx;
+  height: 30rpx;
+  flex-shrink: 0;
 }
 
 .btn-reset {
-  background: #f3f4f6;
+  background: #ffffff;
   color: #4b5563;
-  border: 1px solid #d1d5db;
-  min-width: 120rpx;
+  border: 1rpx solid #e5e7eb;
+  padding: 0 32rpx;
+  flex-shrink: 0;
 }
 
 .btn-search {
-  background: #1677ff;
+  flex: 1.15;
+  background: linear-gradient(135deg, #4b6bfb 0%, #2f6bff 100%);
   color: #ffffff;
-  min-width: 170rpx;
+  border: none;
+  box-shadow: 0 6rpx 16rpx rgba(47, 107, 255, 0.25);
 }
 
 .btn-export {
-  background: #52c41a;
-  color: #ffffff;
-  border: none;
-  min-width: 170rpx;
+  flex: 1;
+  background: #ffffff;
+  color: #111827;
+  border: 1rpx solid #e5e7eb;
 }
 
 /* 核心看板卡片 */
@@ -1681,118 +1806,165 @@ onShow(() => {
 .records-list {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 18rpx;
 }
 
 .record-item {
   display: flex;
-  align-items: flex-start;
-  padding: 16rpx 0;
-  border-bottom: 1px solid #f9fafb;
+  align-items: stretch;
+  background: #ffffff;
+  border: 1rpx solid #edf2f7;
+  border-radius: 20rpx;
+  overflow: hidden;
+  box-shadow: 0 2rpx 10rpx rgba(15, 23, 42, 0.03);
 }
 
-.badge-cat {
-  font-size: 20rpx;
-  font-weight: bold;
-  width: 40rpx;
-  height: 40rpx;
+.r-left {
+  width: 96rpx;
+  flex-shrink: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
-  margin-right: 14rpx;
+  gap: 4rpx;
+  padding: 18rpx 0;
 }
 
-.badge-cat.intake {
-  background: #f6ffed;
-  color: #52c41a;
-  border: 1px solid #b7eb8f;
+.r-left.intake {
+  background: linear-gradient(180deg, #5b7bf9 0%, #4263eb 100%);
+  color: #ffffff;
 }
 
-.badge-cat.output {
-  background: #fffbe6;
-  color: #fa8c16;
-  border: 1px solid #ffe58f;
+.r-left.output {
+  background: linear-gradient(180deg, #d25252 0%, #c04343 100%);
+  color: #ffffff;
+}
+
+.r-cat-big {
+  font-size: 36rpx;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.r-cat-small {
+  font-size: 20rpx;
+  opacity: 0.9;
+  line-height: 1.2;
 }
 
 .r-main {
   flex: 1;
+  min-width: 0;
+  padding: 20rpx 22rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .r-top {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6rpx;
+  align-items: baseline;
+  gap: 12rpx;
+  margin-bottom: 10rpx;
 }
 
 .patient-meta {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8rpx;
 }
 
 .r-bed {
-  background: #f0f0f0;
-  color: #595959;
-  font-size: 20rpx;
-  padding: 2rpx 8rpx;
-  border-radius: 4rpx;
+  background: #edf4ff;
+  color: #1677ff;
+  font-size: 21rpx;
+  font-weight: 700;
+  padding: 3rpx 10rpx;
+  border-radius: 6rpx;
+  white-space: nowrap;
 }
 
 .r-pname {
-  font-size: 26rpx;
-  font-weight: bold;
-  color: #1f2937;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #111827;
+  white-space: nowrap;
 }
 
 .r-type-text {
-  font-size: 24rpx;
-  color: #4b5563;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #111827;
 }
 
 .r-amount {
-  font-size: 28rpx;
-  font-weight: bold;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4rpx;
+  flex-shrink: 0;
 }
 
-.r-amount.intake { color: #52c41a; }
-.r-amount.output { color: #fa8c16; }
+.r-amount-num {
+  font-size: 34rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.r-amount-unit {
+  font-size: 22rpx;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.r-amount.intake { color: #4c6ef5; }
+.r-amount.output { color: #c94a4a; }
 
 .r-sub {
-  font-size: 22rpx;
-  color: #9ca3af;
+  font-size: 23rpx;
+  color: #64748b;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 10rpx;
-  margin-top: 4rpx;
+}
+
+.r-time {
+  color: #94a3b8;
 }
 
 .r-recorder.nurse {
-  color: #1677ff;
+  color: #4f6ef7;
   font-weight: 500;
-  background: #e6f4ff;
-  padding: 2rpx 8rpx;
-  border-radius: 6rpx;
+  background: #eef2ff;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  font-size: 22rpx;
+  line-height: 1.2;
 }
 
 .r-recorder.patient {
-  color: #52c41a;
+  color: #15803d;
   font-weight: 500;
-  background: #f6ffed;
-  padding: 2rpx 8rpx;
-  border-radius: 6rpx;
+  background: #ecfdf3;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  font-size: 22rpx;
+  line-height: 1.2;
 }
 
 .r-nature {
-  color: #d97706;
+  color: #4b5563;
 }
 
 .r-remark {
-  font-size: 20rpx;
-  color: #6b7280;
-  margin-top: 4rpx;
+  font-size: 23rpx;
+  color: #64748b;
+  margin-top: 8rpx;
+  line-height: 1.4;
 }
 
 .empty-box {
@@ -1997,31 +2169,50 @@ onShow(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10rpx;
-  margin-top: 16rpx;
-  padding-top: 12rpx;
-  border-top: 1px dashed #e5e7eb;
+  gap: 12rpx;
+  margin-top: 20rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx dashed #e5e7eb;
 }
 .l-title {
-  font-size: 22rpx;
-  font-weight: bold;
-  color: #4b5563;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 23rpx;
+  font-weight: 500;
+  color: #64748b;
 }
 .l-tag {
-  font-size: 20rpx;
-  padding: 4rpx 10rpx;
-  border-radius: 6rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 22rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 10rpx;
   font-weight: 600;
+  line-height: 1.2;
+}
+.l-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dot-red {
+  background: #ef4444;
+}
+.dot-amber {
+  background: #eab308;
 }
 .tag-red {
-  background-color: #fef0f0;
-  color: #f56c6c;
-  border: 1px solid #fde2e2;
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border: 1rpx solid #fecaca;
 }
 .tag-yellow {
-  background-color: #fdf6ec;
-  color: #e6a23c;
-  border: 1px solid #faecd8;
+  background-color: #fffbeb;
+  color: #b45309;
+  border: 1rpx solid #fde68a;
 }
 
 /* 背景染色 */

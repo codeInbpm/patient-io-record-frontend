@@ -27,21 +27,9 @@
         <button class="back-today-btn" size="mini" @tap="backToToday">返回今日</button>
       </view>
 
-      <!-- 交接双方留痕信息条 -->
-      <view class="handover-flow-info" v-if="handoverNurseName || successorNurseName">
-        <view class="flow-col">
-          <text class="f-label">交班护士:</text>
-          <text class="f-val">{{ handoverNurseName || '当班护士' }}</text>
-          <text class="f-time" v-if="handoverTimeStr">{{ handoverTimeStr }}</text>
-        </view>
-        <text class="flow-arrow">→</text>
-        <view class="flow-col">
-          <text class="f-label">接班护士:</text>
-          <text class="f-val">{{ successorNurseName || '待指定' }}</text>
-          <text class="f-status" :class="successorConfirmTime ? 'confirmed' : 'pending'">
-            {{ successorConfirmTime ? `已接班 (${successorConfirmTime.substring(11, 16)})` : '待接班确认' }}
-          </text>
-        </view>
+      <!-- 统一交班说明：特殊事项仅做登记台账，交班与签字统一在活页交班完成 -->
+      <view class="sync-bed-sheet-tip">
+        <text>💡 保存后自动同步至《电子活页交班本》，交班提交与接班签名请统一在工作台活页交班完成</text>
       </view>
 
       <!-- 特别备忘预览 -->
@@ -196,9 +184,14 @@
           <text class="add-text" v-if="canEdit" @tap="openQuickPicker('pipe', p.key, p.name)">+ 选床登记</text>
         </view>
         <view class="tags-wrap" v-if="pipes[p.key] && pipes[p.key].length > 0">
-          <view class="chip" v-for="(item, idx) in pipes[p.key]" :key="idx">
+          <view
+            class="chip"
+            v-for="(item, idx) in pipes[p.key]"
+            :key="idx"
+            @tap="canEdit && p.key === 'maint' && openMaintEdit(item)"
+          >
             {{ item.bedNo }} {{ item.patientName }}<text v-if="item.drug || item.time" style="font-size: 22rpx; margin-left: 6rpx; color: #0958d9;">({{ [item.time, item.drug].filter(Boolean).join(' ') }})</text>
-            <text class="close-x" v-if="canEdit" @tap="pipes[p.key].splice(idx, 1)">×</text>
+            <text class="close-x" v-if="canEdit" @tap.stop="pipes[p.key].splice(idx, 1)">×</text>
           </view>
         </view>
         <view class="empty-hint" v-else>暂无留置患者</view>
@@ -219,8 +212,8 @@
           <view
             v-for="p in inBedPatients"
             :key="p.id"
-            :class="['matrix-btn', selectedPatient?.id === p.id ? 'active' : '']"
-            @tap="selectedPatient = p"
+            :class="['matrix-btn', selectedPatient?.id === p.id ? 'active' : '', (pickerType === 'pipe' && currentPipeKey === 'maint' && hasMaintForPatient(p.id)) ? 'has-maint' : '']"
+            @tap="selectPickerPatient(p)"
           >
             <text class="b-no">{{ p.bedNo }}</text>
             <text class="b-name">{{ p.patientName }}</text>
@@ -229,10 +222,12 @@
 
         <!-- 第二步：数值录入 -->
         <view class="picker-sub" style="margin-top: 24rpx;" v-if="pickerType !== 'pipe' && pickerType !== 'leave'">第二步：输入数值</view>
-        <view class="picker-sub selected-tip" style="margin-top: 24rpx;" v-else-if="currentPipeKey === 'maint'">第二步：录入用药信息 (已选中 {{ selectedPatient?.bedNo }} {{ selectedPatient?.patientName }})</view>
+        <view class="picker-sub selected-tip" style="margin-top: 24rpx;" v-else-if="currentPipeKey === 'maint'">
+          第二步：录入用药信息 (已选中 {{ selectedPatient?.bedNo }} {{ selectedPatient?.patientName }}<text v-if="editingMaintIndex >= 0"> · 已有记录可修改</text>)
+        </view>
         <view class="picker-sub selected-tip" style="margin-top: 24rpx;" v-else>第二步：已选中 {{ selectedPatient?.bedNo }} {{ selectedPatient?.patientName }}</view>
 
-        <!-- 维持液用药信息 -->
+        <!-- 维持液用药信息（支持药品库检索/新增 + 手动填写名称与用量） -->
         <view v-if="pickerType === 'pipe' && currentPipeKey === 'maint'" class="input-row-col">
           <picker mode="time" :value="maintFluidTime" @change="(e) => maintFluidTime = e.detail.value">
             <view class="picker-trigger-box">
@@ -240,7 +235,36 @@
               <text class="picker-t-val">{{ maintFluidTime }} ▾</text>
             </view>
           </picker>
-          <input class="val-input" v-model="maintFluidDrug" placeholder="具体用的什么药 (如: 0.9%氯化钠250ml+氯化钾)" style="margin-top: 14rpx;" />
+          <view class="maint-drug-picker-wrap">
+            <DrugPicker
+              v-model="maintFluidDrugs"
+              :max="5"
+              placeholder="输入药名或拼音首字母，如 tbgqs"
+            />
+          </view>
+          <view class="manual-drug-box">
+            <text class="manual-drug-label">药品库没有？手动添加临时用药（可填用量）：</text>
+            <view class="manual-drug-row">
+              <input
+                class="val-input manual-name-input"
+                v-model="maintFluidDrug"
+                placeholder="药名，如 盐水"
+              />
+              <input
+                type="digit"
+                class="val-input manual-dose-input"
+                v-model="maintManualDose"
+                placeholder="用量"
+              />
+              <input
+                class="val-input manual-unit-input"
+                v-model="maintManualUnit"
+                placeholder="单位"
+                maxlength="6"
+              />
+              <view class="manual-add-btn" @tap="appendManualMaintDrug">+加入</view>
+            </view>
+          </view>
         </view>
 
         <!-- 体温快捷 (33-45°C) -->
@@ -278,8 +302,17 @@
         </view>
 
         <view class="picker-actions">
-          <button class="continue-btn" @tap="confirmQuickAdd(false)">加入并继续</button>
-          <button class="confirm-btn" @tap="confirmQuickAdd()">加入并关闭</button>
+          <button
+            v-if="pickerType === 'pipe' && currentPipeKey === 'maint' && editingMaintIndex >= 0"
+            class="delete-maint-btn"
+            @tap="deleteCurrentMaint"
+          >删除</button>
+          <button class="continue-btn" @tap="confirmQuickAdd(false)">
+            {{ (pickerType === 'pipe' && currentPipeKey === 'maint' && editingMaintIndex >= 0) ? '保存并继续' : '加入并继续' }}
+          </button>
+          <button class="confirm-btn" @tap="confirmQuickAdd()">
+            {{ (pickerType === 'pipe' && currentPipeKey === 'maint' && editingMaintIndex >= 0) ? '保存修改' : '加入并关闭' }}
+          </button>
         </view>
       </view>
     </view>
@@ -330,27 +363,20 @@
       </view>
     </view>
 
-    <!-- 底部常驻操作栏 -->
+    <!-- 底部常驻操作栏（交班提交与接班签名已统一收口至工作台「活页交班」） -->
     <view class="bottom-action-bar">
-      <!-- 模式一：当前是今日且未归档，显示保存和交班提交 -->
+      <!-- 模式一：当前是今日且未归档，保存特殊事项登记并可直达活页交班提交 -->
       <block v-if="canEdit">
-        <button class="action-btn draft" :loading="saving" @tap="handleSaveDraft">保存草稿</button>
-        <button class="action-btn submit" @tap="openSubmitHandoverModal">交班提交</button>
+        <button class="action-btn draft" :loading="saving" @tap="handleSaveDraft">保存登记</button>
+        <button class="action-btn submit" @tap="goToBedSheetHandover">去活页交班 ›</button>
       </block>
 
-      <!-- 模式二：已提交交班，但待接班确认 -->
-      <block v-if="recordStatus === 'SUBMITTED' && !successorConfirmTime">
-        <button class="action-btn confirm-duty" @tap="handleConfirmDuty">
-          ✍ 手写签名确认接班
-        </button>
-      </block>
-
-      <!-- 模式三：护士长核签按钮 -->
-      <button class="action-btn sign" v-if="userStore.isHeadNurse && recordStatus === 'SUBMITTED'" @tap="handleSign">
+      <!-- 模式二：护士长核签归档按钮 -->
+      <button class="action-btn sign" v-if="userStore.isHeadNurse && recordId && recordStatus !== 'LOCKED'" @tap="handleSign">
         护士长核签
       </button>
 
-      <!-- 模式四：历史查看模式，提供一键回到今日 -->
+      <!-- 模式三：历史查看模式，提供一键回到今日 -->
       <button class="action-btn back-today-action" v-if="!isToday" @tap="backToToday">
         📅 返回今日填报
       </button>
@@ -420,6 +446,7 @@ import {
 import { getPatientsApi } from '../../api/patient'
 import { getNurseOptionsApi } from '../../api/nurse'
 import { useUserStore } from '../../stores/user'
+import DrugPicker from '../../components/DrugPicker.vue'
 
 const instance = getCurrentInstance()
 const userStore = useUserStore()
@@ -511,6 +538,11 @@ const laxativeTime = ref('')
 const laxativeName = ref('')
 const maintFluidTime = ref('')
 const maintFluidDrug = ref('')
+const maintManualDose = ref('')
+const maintManualUnit = ref('ml')
+const maintFluidDrugs = ref([])
+const currentPipeKey = ref('')
+const editingMaintIndex = ref(-1)
 
 // 交班提交弹窗状态
 const showSubmitModal = ref(false)
@@ -568,6 +600,12 @@ const goToHistoryPage = () => {
   uni.navigateTo({ url: '/pages/handover/history' })
 }
 
+const goToBedSheetHandover = () => {
+  uni.navigateTo({
+    url: `/pages/handover/bed-sheet?wardId=${currentWardId.value}&date=${currentDate.value}`
+  })
+}
+
 const loadNurses = async () => {
   try {
     const res = await getNurseOptionsApi(currentWardId.value)
@@ -622,24 +660,146 @@ const loadData = async () => {
   } catch (e) {}
 }
 
-let currentPipeKey = ''
+const hasMaintForPatient = (patientId) => {
+  if (!patientId) return false
+  return (pipes.maint || []).some((i) => Number(i.patientId) === Number(patientId))
+}
+
+// 兼容旧数据：如果记录只有拼接后的 drug 文本没有 drugs 数组，自动拆回结构化数组以便修改用量/删除
+const parseDrugTextToList = (drugText) => {
+  if (!drugText || !String(drugText).trim()) return []
+  return String(drugText)
+    .split(/\s*\+\s*/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const m = part.match(/^(.+?)\s+(\d+(?:\.\d+)?)\s*([a-zA-Z\u4e00-\u9fa5%]*)$/)
+      if (m) {
+        return {
+          id: null,
+          name: m[1].trim(),
+          spec: '',
+          dose: m[2],
+          unit: m[3] || 'ml',
+          highAlert: 0,
+          manual: true
+        }
+      }
+      return {
+        id: null,
+        name: part,
+        spec: '',
+        dose: '',
+        unit: 'ml',
+        highAlert: 0,
+        manual: true
+      }
+    })
+}
+
+const syncMaintFormForPatient = (patient) => {
+  const now = new Date()
+  const nowStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`
+  maintFluidDrug.value = ''
+  maintManualDose.value = ''
+  maintManualUnit.value = 'ml'
+  if (!patient) {
+    editingMaintIndex.value = -1
+    maintFluidTime.value = nowStr
+    maintFluidDrugs.value = []
+    return
+  }
+  const idx = (pipes.maint || []).findIndex((i) => Number(i.patientId) === Number(patient.id))
+  editingMaintIndex.value = idx
+  if (idx >= 0) {
+    const rec = pipes.maint[idx]
+    maintFluidTime.value = rec.time || nowStr
+    if (Array.isArray(rec.drugs) && rec.drugs.length > 0) {
+      maintFluidDrugs.value = rec.drugs.map((d) => ({ ...d }))
+    } else {
+      maintFluidDrugs.value = parseDrugTextToList(rec.drug)
+    }
+  } else {
+    maintFluidTime.value = nowStr
+    maintFluidDrugs.value = []
+  }
+}
+
+const selectPickerPatient = (p) => {
+  selectedPatient.value = p
+  if (pickerType.value === 'pipe' && currentPipeKey.value === 'maint') {
+    syncMaintFormForPatient(p)
+  }
+}
+
+const appendManualMaintDrug = () => {
+  const name = maintFluidDrug.value.trim()
+  if (!name) {
+    uni.showToast({ title: '请先输入临时药品名称', icon: 'none' })
+    return
+  }
+  const dose = String(maintManualDose.value || '').trim()
+  const unit = String(maintManualUnit.value || '').trim() || 'ml'
+  maintFluidDrugs.value = [
+    ...(maintFluidDrugs.value || []),
+    {
+      id: null,
+      name,
+      spec: '',
+      dose,
+      unit: dose ? unit : '',
+      highAlert: 0,
+      manual: true
+    }
+  ]
+  maintFluidDrug.value = ''
+  maintManualDose.value = ''
+  maintManualUnit.value = 'ml'
+}
+
+const deleteCurrentMaint = () => {
+  if (editingMaintIndex.value < 0) return
+  const target = pipes.maint[editingMaintIndex.value]
+  uni.showModal({
+    title: '删除确认',
+    content: `确定删除 ${target?.bedNo || ''} ${target?.patientName || ''} 的维持液记录吗？`,
+    success: (res) => {
+      if (res.confirm) {
+        pipes.maint.splice(editingMaintIndex.value, 1)
+        syncMaintFormForPatient(selectedPatient.value)
+        uni.showToast({ title: '已删除该床维持液', icon: 'none' })
+      }
+    }
+  })
+}
+
+const openMaintEdit = (item) => {
+  if (!canEdit.value) return
+  const hit = inBedPatients.value.find((p) => Number(p.id) === Number(item.patientId))
+  if (hit) {
+    selectedPatient.value = hit
+  }
+  openQuickPicker('pipe', 'maint', '维持液')
+}
+
 const openQuickPicker = (type, pipeKey = '', pipeName = '') => {
   if (!canEdit.value) return
   pickerType.value = type
   if (type === 'pipe') {
-    currentPipeKey = pipeKey
+    currentPipeKey.value = pipeKey
     currentPickerTitle.value = `登记【${pipeName}】病患`
     if (pipeKey === 'maint') {
-      const now = new Date()
-      maintFluidTime.value = `${pad(now.getHours())}:${pad(now.getMinutes())}`
-      maintFluidDrug.value = ''
+      syncMaintFormForPatient(selectedPatient.value)
     }
-  } else if (type === 'leave') currentPickerTitle.value = '请假病患登记'
-  else if (type === 'temp') currentPickerTitle.value = '异常体温登记'
-  else if (type === 'laxative') currentPickerTitle.value = '泻药服用登记'
-  else if (type === 'bp') currentPickerTitle.value = '异常血压登记'
-  else if (type === 'sugar') currentPickerTitle.value = '血糖登记'
-  else if (type === 'urine') currentPickerTitle.value = '尿量关注登记'
+  } else {
+    currentPipeKey.value = ''
+    if (type === 'leave') currentPickerTitle.value = '请假病患登记'
+    else if (type === 'temp') currentPickerTitle.value = '异常体温登记'
+    else if (type === 'laxative') currentPickerTitle.value = '泻药服用登记'
+    else if (type === 'bp') currentPickerTitle.value = '异常血压登记'
+    else if (type === 'sugar') currentPickerTitle.value = '血糖登记'
+    else if (type === 'urine') currentPickerTitle.value = '尿量关注登记'
+  }
   showPickerModal.value = true
 }
 
@@ -654,18 +814,55 @@ const confirmQuickAdd = (closeAfter = true) => {
     patientName: selectedPatient.value.patientName
   }
 
-  if (pickerType.value === 'pipe' && currentPipeKey) {
-    const list = pipes[currentPipeKey] || []
-    if (currentPipeKey === 'maint') {
-      if (!maintFluidDrug.value.trim()) {
-        uni.showToast({ title: '请输入使用的药品名称', icon: 'none' })
+  if (pickerType.value === 'pipe' && currentPipeKey.value) {
+    const list = pipes[currentPipeKey.value] || []
+    if (currentPipeKey.value === 'maint') {
+      const mergedDrugs = (maintFluidDrugs.value || []).map((d) => ({ ...d }))
+      const manualName = maintFluidDrug.value.trim()
+      if (manualName) {
+        const dose = String(maintManualDose.value || '').trim()
+        const unit = String(maintManualUnit.value || '').trim() || 'ml'
+        mergedDrugs.push({
+          id: null,
+          name: manualName,
+          spec: '',
+          dose,
+          unit: dose ? unit : '',
+          highAlert: 0,
+          manual: true
+        })
+      }
+      const pickedParts = mergedDrugs
+        .map((d) => {
+          const name = (d.name || '').trim()
+          if (!name) return ''
+          const doseText = d.dose ? `${d.dose}${d.unit || ''}` : ''
+          const detail = doseText || (d.spec || '').trim()
+          return detail ? `${name} ${detail}` : name
+        })
+        .filter(Boolean)
+      const finalDrugText = pickedParts.join(' + ')
+      if (!finalDrugText) {
+        uni.showToast({ title: '请从药品库选择或手动输入药品名称', icon: 'none' })
         return
       }
-      list.push({
+      const payload = {
         ...base,
-        drug: maintFluidDrug.value.trim(),
+        drug: finalDrugText,
+        drugs: mergedDrugs,
         time: maintFluidTime.value || ''
-      })
+      }
+      if (editingMaintIndex.value >= 0 && list[editingMaintIndex.value]) {
+        list.splice(editingMaintIndex.value, 1, payload)
+      } else {
+        list.push(payload)
+      }
+      maintFluidDrug.value = ''
+      maintManualDose.value = ''
+      maintManualUnit.value = 'ml'
+      if (!closeAfter) {
+        syncMaintFormForPatient(selectedPatient.value)
+      }
     } else {
       if (list.some(i => i.patientId === base.patientId)) {
         uni.showToast({ title: '该病患已在列表中', icon: 'none' })
@@ -813,7 +1010,7 @@ const executeSave = async (targetStatus, successorId = null, successorName = '',
     recordId.value = id
     recordStatus.value = targetStatus
     uni.showToast({
-      title: targetStatus === 'SUBMITTED' ? '已提交交班，等待接班确认' : '草稿保存成功',
+      title: targetStatus === 'SUBMITTED' ? '已提交交班，等待接班确认' : '已保存并同步至活页交班本',
       icon: 'success'
     })
     await loadData()
@@ -1063,17 +1260,23 @@ const handleSign = async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16rpx;
   margin-top: 12rpx;
 }
 
 .ward-desc {
+  flex: 1;
+  min-width: 0;
   font-size: 24rpx;
   color: #8c8c8c;
+  line-height: 1.4;
 }
 
 .history-entry-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 24rpx;
   color: #1677ff;
   background: #f0f5ff;
@@ -1110,6 +1313,18 @@ const handleSign = async () => {
   height: 44rpx;
   line-height: 44rpx;
   margin: 0;
+}
+
+/* 联动活页交班说明条 */
+.sync-bed-sheet-tip {
+  background: #eff6ff;
+  border: 1rpx solid #bfdbfe;
+  border-radius: 10rpx;
+  padding: 12rpx 16rpx;
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  color: #1d4ed8;
+  line-height: 1.5;
 }
 
 /* 交接双方留痕信息条 */
@@ -1341,9 +1556,87 @@ const handleSign = async () => {
 .modal-box {
   background: #ffffff;
   width: 86%;
+  max-height: 85vh;
+  overflow-y: auto;
   border-radius: 20rpx;
   padding: 32rpx;
   box-sizing: border-box;
+}
+
+.maint-drug-picker-wrap {
+  margin-top: 14rpx;
+  width: 100%;
+}
+
+.matrix-btn.has-maint {
+  border-color: #52c41a;
+  background: #f6ffed;
+}
+
+.matrix-btn.has-maint.active {
+  background: #1677ff;
+  border-color: #1677ff;
+}
+
+.manual-drug-box {
+  margin-top: 16rpx;
+  padding: 14rpx;
+  background: #fafafa;
+  border: 1rpx dashed #d9d9d9;
+  border-radius: 10rpx;
+}
+
+.manual-drug-label {
+  display: block;
+  font-size: 22rpx;
+  color: #64748b;
+  margin-bottom: 10rpx;
+}
+
+.manual-drug-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.manual-name-input {
+  flex: 1.8;
+  min-width: 0;
+}
+
+.manual-dose-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.manual-unit-input {
+  width: 84rpx;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.manual-add-btn {
+  padding: 0 16rpx;
+  height: 68rpx;
+  line-height: 68rpx;
+  background: #1677ff;
+  color: #ffffff;
+  font-size: 23rpx;
+  font-weight: 600;
+  border-radius: 8rpx;
+  flex-shrink: 0;
+}
+
+.delete-maint-btn {
+  background: #fff1f0;
+  color: #cf1322;
+  border: 1rpx solid #ffa39e;
+  border-radius: 12rpx;
+  font-size: 26rpx;
+  padding: 0 24rpx;
+  height: 76rpx;
+  line-height: 76rpx;
+  margin: 0;
 }
 
 .submit-modal-panel {

@@ -123,8 +123,14 @@
     <!-- 当日流水明细 -->
     <view class="timeline-section">
       <view class="timeline-header">
-        <text class="section-title">当日出入记录流水 ({{ timelineItems.length }}条)</text>
-        <button class="export-btn" size="mini" @tap="handleExportExcel">📥 导出Excel</button>
+        <view class="section-title-wrap">
+          <text class="section-title">当日出入记录流水</text>
+          <text class="section-count">({{ timelineItems.length }}条)</text>
+        </view>
+        <view class="export-btn" @tap="handleExportExcel">
+          <image class="export-svg-icon" src="/static/icons/file-download-green.svg" mode="aspectFit" />
+          <text>导出Excel</text>
+        </view>
       </view>
 
       <view class="timeline-list">
@@ -134,31 +140,36 @@
           v-for="item in timelineItems" 
           :key="item.id + item.category"
         >
-          <view class="t-line-left">
-            <text :class="['badge-cat', item.category.toLowerCase()]">
-              {{ item.category === 'INTAKE' ? '入' : '出' }}
-            </text>
+          <!-- 左侧满高彩色标识条 -->
+          <view :class="['t-line-left', item.category.toLowerCase()]">
+            <text class="cat-big">{{ item.category === 'INTAKE' ? '入' : '出' }}</text>
+            <text class="cat-small">{{ item.category === 'INTAKE' ? '入量' : '出量' }}</text>
           </view>
+
+          <!-- 中间核心数据区 -->
           <view class="t-line-main">
             <view class="t-line-title">
               <text class="item-name">{{ item.itemName }}</text>
-              <text :class="['item-amount', item.category.toLowerCase()]">
-                {{ item.category === 'INTAKE' ? '+' : '-' }}{{ item.amount }} ml
-              </text>
+              <view :class="['item-amount', item.category.toLowerCase()]">
+                <text class="amount-num">{{ item.category === 'INTAKE' ? '' : '-' }}{{ item.amount }}</text>
+                <text class="amount-unit">ml</text>
+              </view>
             </view>
             <view class="t-line-sub">
               <text class="t-time">{{ formatTime(item.recordTime) }}</text>
               <text :class="['t-recorder', item.recorderRole === 'PATIENT' ? 'patient' : 'nurse']">
-                ({{ item.recorderText || (item.recorderRole === 'PATIENT' ? '患者本人录入' : (item.recorderName ? item.recorderName + '录入' : '护士录入')) }})
+                {{ item.recorderText || (item.recorderRole === 'PATIENT' ? '患者本人录入' : (item.recorderName ? item.recorderName + '录入' : '护士录入')) }}
               </text>
-              <text class="t-nature" v-if="item.natureOrColor">性状: {{ item.natureOrColor }}</text>
+              <text class="t-nature" v-if="item.natureOrColor">性状：{{ item.natureOrColor }}</text>
               <text class="t-reported" v-if="item.correctionStatus === 'PENDING'" @tap.stop="handleReportedTap(item)">患者说记错了 ›</text>
             </view>
-            <view class="t-remark" v-if="item.remark">备注: {{ item.remark }}</view>
+            <view class="t-remark" v-if="item.remark">备注：{{ item.remark }}</view>
           </view>
+
+          <!-- 右侧上下分栏 改 / 删 -->
           <view class="t-line-action" v-if="canRecord">
-            <text class="edit-btn" @tap.stop="openEdit(item)">改</text>
-            <text class="del-btn" @tap.stop="handleDelete(item)">删</text>
+            <view class="edit-btn" @tap.stop="openEdit(item)">改</view>
+            <view class="del-btn" @tap.stop="handleDelete(item)">删</view>
           </view>
         </view>
 
@@ -790,138 +801,229 @@ onShow(() => {
 
 .timeline-section {
   background: #ffffff;
-  border-radius: 16rpx;
-  padding: 24rpx;
+  border-radius: 22rpx;
+  padding: 26rpx 24rpx;
+  box-shadow: 0 4rpx 18rpx rgba(15, 23, 42, 0.04);
 }
 
 .timeline-header {
-  margin-bottom: 20rpx;
+  margin-bottom: 22rpx;
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
-.export-btn {
-  background: #f0f5ff;
-  color: #1677ff;
-  border: 1px solid #adc6ff;
-  border-radius: 20rpx;
-  font-size: 22rpx;
-  padding: 0 16rpx;
-  height: 48rpx;
-  line-height: 46rpx;
-  margin: 0;
+.section-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
 }
 
 .section-title {
-  font-size: 28rpx;
-  font-weight: bold;
-  color: #262626;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #111827;
+}
+
+.section-count {
+  font-size: 25rpx;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.export-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  background: #ffffff;
+  color: #111827;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 30rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  padding: 0 22rpx;
+  height: 58rpx;
+  line-height: 1;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.export-svg-icon {
+  display: block;
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
 }
 
 .timeline-list {
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 18rpx;
 }
 
 .timeline-card {
   display: flex;
-  align-items: flex-start;
-  padding: 16rpx 0;
-  border-bottom: 1px solid #fafafa;
+  align-items: stretch;
+  background: #ffffff;
+  border: 1rpx solid #edf2f7;
+  border-radius: 20rpx;
+  overflow: hidden;
+  box-shadow: 0 2rpx 10rpx rgba(15, 23, 42, 0.03);
 }
 
-.badge-cat {
-  font-size: 22rpx;
-  font-weight: bold;
-  width: 44rpx;
-  height: 44rpx;
+.t-line-left {
+  width: 100rpx;
+  flex-shrink: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
-  margin-right: 16rpx;
+  gap: 4rpx;
+  padding: 18rpx 0;
 }
 
-.badge-cat.intake {
-  background: #f6ffed;
-  color: #52c41a;
-  border: 1px solid #b7eb8f;
+.t-line-left.intake {
+  background: linear-gradient(180deg, #5b7bf9 0%, #4263eb 100%);
+  color: #ffffff;
 }
 
-.badge-cat.output {
-  background: #fffbe6;
-  color: #fa8c16;
-  border: 1px solid #ffe58f;
+.t-line-left.output {
+  background: linear-gradient(180deg, #d25252 0%, #c04343 100%);
+  color: #ffffff;
+}
+
+.cat-big {
+  font-size: 38rpx;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.cat-small {
+  font-size: 20rpx;
+  opacity: 0.9;
+  line-height: 1.2;
 }
 
 .t-line-main {
   flex: 1;
+  min-width: 0;
+  padding: 20rpx 22rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .t-line-title {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6rpx;
+  align-items: baseline;
+  gap: 12rpx;
+  margin-bottom: 10rpx;
 }
 
 .item-name {
-  font-size: 28rpx;
-  font-weight: bold;
-  color: #262626;
+  font-size: 31rpx;
+  font-weight: 700;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .item-amount {
-  font-size: 30rpx;
-  font-weight: bold;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4rpx;
+  flex-shrink: 0;
 }
 
-.item-amount.intake { color: #52c41a; }
-.item-amount.output { color: #fa8c16; }
+.amount-num {
+  font-size: 34rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.amount-unit {
+  font-size: 22rpx;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.item-amount.intake { color: #4c6ef5; }
+.item-amount.output { color: #c94a4a; }
 
 .t-line-sub {
-  font-size: 22rpx;
-  color: #8c8c8c;
+  font-size: 23rpx;
+  color: #64748b;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12rpx;
+  gap: 10rpx;
+}
+
+.t-time {
+  color: #94a3b8;
 }
 
 .t-recorder.nurse {
-  color: #1677ff;
+  color: #4f6ef7;
   font-weight: 500;
-  background: #e6f4ff;
-  padding: 2rpx 8rpx;
-  border-radius: 6rpx;
+  background: #eef2ff;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  font-size: 22rpx;
+  line-height: 1.2;
 }
 
 .t-recorder.patient {
-  color: #52c41a;
+  color: #15803d;
   font-weight: 500;
-  background: #f6ffed;
-  padding: 2rpx 8rpx;
-  border-radius: 6rpx;
+  background: #ecfdf3;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  font-size: 22rpx;
+  line-height: 1.2;
+}
+
+.t-nature {
+  color: #4b5563;
 }
 
 .t-remark {
-  font-size: 22rpx;
-  color: #595959;
-  margin-top: 6rpx;
+  font-size: 23rpx;
+  color: #64748b;
+  margin-top: 8rpx;
+  line-height: 1.4;
+}
+
+.t-line-action {
+  width: 84rpx;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1rpx solid #f1f5f9;
+  background: #fafbfc;
+}
+
+.edit-btn,
+.del-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26rpx;
+  font-weight: 600;
+  min-height: 62rpx;
 }
 
 .edit-btn {
-  font-size: 26rpx;
-  color: #1677ff;
-  padding: 10rpx 16rpx;
+  color: #374151;
+  border-bottom: 1rpx solid #f1f5f9;
 }
 
 .del-btn {
-  font-size: 26rpx;
-  color: #ff4d4f;
-  padding: 10rpx 16rpx;
+  color: #c94a4a;
 }
 
 .pulse-line {

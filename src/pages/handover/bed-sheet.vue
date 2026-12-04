@@ -85,22 +85,29 @@
         <!-- 黑字底稿层 -->
         <view class="base-section">
           <text v-for="(t, i) in b.autoBaseTags" :key="'ab-' + i" class="base-chip">{{ t }}</text>
-          <text v-for="n in b.baseNotes" :key="'bn-' + n.id" class="base-chip manual">{{ n.content }}</text>
+          <view v-for="n in b.baseNotes" :key="'bn-' + n.id" class="base-chip manual">
+            <text>{{ n.content }}</text>
+            <text class="chip-del" @tap.stop="handleDelete(n.id)">×</text>
+          </view>
           <text v-if="b.autoBaseTags.length === 0 && b.baseNotes.length === 0" class="muted">常规护理</text>
         </view>
 
-        <!-- 红字重点 & 待办层 -->
-        <view class="red-section" v-if="b.autoRedAlerts.length || b.redNotes.length || b.todos.length">
+        <!-- 红字重点层（仅展示系统警示与手工红字） -->
+        <view class="red-section" v-if="b.autoRedAlerts.length || b.redNotes.length">
           <view class="alert-row" v-if="b.autoRedAlerts.length">
             <text v-for="(a, i) in b.autoRedAlerts" :key="'al-' + i" class="alert-chip">{{ a }}</text>
           </view>
 
           <view v-for="n in b.redNotes" :key="'rn-' + n.id" class="red-line">
-            <text class="star-tap" :class="{ on: n.isStar }" @tap="handleToggleStar(n.id)">★</text>
+            <text class="star-tap" :class="{ on: n.isStar }" @tap.stop="handleToggleStar(n.id)">★</text>
+            <text class="red-tag">红字</text>
             <text class="red-txt">{{ n.content }}</text>
-            <text class="del-tap" @tap="handleDelete(n.id)">×</text>
+            <view class="del-btn" @tap.stop="handleDelete(n.id)">×</view>
           </view>
+        </view>
 
+        <!-- 跨班待办层（独立暖橙分区，与红字明确区分） -->
+        <view class="todo-section" v-if="b.todos.length">
           <view
             v-for="t in b.todos"
             :key="'td-' + t.id"
@@ -112,6 +119,7 @@
             <text class="todo-tag">待办</text>
             <text class="todo-txt">{{ t.content }}</text>
             <text class="done-by" v-if="t.status === 'DONE'">{{ t.doneByName }}</text>
+            <view class="del-btn" @tap.stop="handleDelete(t.id)">×</view>
           </view>
         </view>
 
@@ -284,12 +292,22 @@ async function openHandoverSubmitModal() {
   showSubmitModal.value = true
   try {
     const res = await getNurseOptionsApi(wardId.value)
-    wardNurses.value = Array.isArray(res) ? res : []
+    const list = Array.isArray(res) ? res : []
+    const myNurseId = Number(userStore.userInfo?.nurseId || userStore.userInfo?.bindRefId || 0)
+    const myName = (userStore.userInfo?.realName || '').trim()
+    // 排除当前交班人本人，避免误选自己给自己交班
+    const others = list.filter((n) => {
+      if (myNurseId && Number(n.id) === myNurseId) return false
+      if (!myNurseId && myName && (n.realName || '').trim() === myName) return false
+      return true
+    })
+    wardNurses.value = others.length > 0 ? others : list
   } catch (e) {
     wardNurses.value = []
   }
-  // 自动预选排班表里的下一班接班护士
-  selectedReceiverIds.value = [...recommendedNextIds.value]
+  const availableIds = new Set(wardNurses.value.map((n) => Number(n.id)))
+  // 自动预选排班表里的下一班接班护士（排除本人）
+  selectedReceiverIds.value = recommendedNextIds.value.filter((id) => availableIds.has(Number(id)))
 }
 
 function toggleReceiver(id) {
@@ -429,13 +447,19 @@ async function handleToggleStar(id) {
 }
 
 function handleDelete(id) {
+  if (!id) return
   uni.showModal({
     title: '删除确认',
     content: '确定删除这条交班记录吗？',
     success: async (res) => {
       if (res.confirm) {
-        await deleteBedHandoverNoteApi(id)
-        loadSheet()
+        try {
+          await deleteBedHandoverNoteApi(id)
+          uni.showToast({ title: '已删除', icon: 'success' })
+          await loadSheet()
+        } catch (e) {
+          uni.showToast({ title: e?.message || '删除失败，请重试', icon: 'none' })
+        }
       }
     }
   })
@@ -563,18 +587,24 @@ onPullDownRefresh(() => {
 }
 .group-scroll {
   flex: 1;
+  width: 0;
+  min-width: 0;
   white-space: nowrap;
 }
 .group-tabs {
   display: inline-flex;
   gap: 10rpx;
+  padding-right: 12rpx;
 }
 .g-tab {
+  display: inline-block;
+  flex-shrink: 0;
   padding: 8rpx 18rpx;
   font-size: 23rpx;
   background: #fff;
   border-radius: 24rpx;
   color: #475569;
+  white-space: nowrap;
 }
 .g-tab.active {
   background: #0f172a;
@@ -662,8 +692,17 @@ onPullDownRefresh(() => {
   color: #0f172a;
 }
 .base-chip.manual {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
   background: #fff;
   border: 1px solid #94a3b8;
+}
+.chip-del {
+  font-size: 26rpx;
+  color: #64748b;
+  line-height: 1;
+  padding: 2rpx 6rpx;
 }
 .muted {
   font-size: 22rpx;
@@ -671,6 +710,14 @@ onPullDownRefresh(() => {
 }
 .red-section {
   background: #fff5f5;
+  border: 1px solid #fecaca;
+  border-radius: 10rpx;
+  padding: 12rpx 14rpx;
+  margin-bottom: 12rpx;
+}
+.todo-section {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
   border-radius: 10rpx;
   padding: 12rpx 14rpx;
   margin-bottom: 12rpx;
@@ -703,30 +750,46 @@ onPullDownRefresh(() => {
 .star-tap.on {
   color: #dc2626;
 }
+.red-tag {
+  font-size: 20rpx;
+  padding: 2rpx 8rpx;
+  border-radius: 6rpx;
+  background: #fee2e2;
+  color: #dc2626;
+  flex-shrink: 0;
+}
 .red-txt {
   flex: 1;
   color: #dc2626;
   font-weight: 600;
 }
-.del-tap {
-  color: #94a3b8;
+.del-btn {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.14);
+  color: #64748b;
   font-size: 30rpx;
-  padding: 0 8rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 .chk {
   font-size: 28rpx;
-  color: #c2410c;
+  color: #d97706;
 }
 .todo-tag {
   font-size: 20rpx;
   padding: 2rpx 8rpx;
   border-radius: 6rpx;
-  background: #ffedd5;
-  color: #c2410c;
+  background: #fef3c7;
+  color: #b45309;
+  flex-shrink: 0;
 }
 .todo-txt {
   flex: 1;
-  color: #b91c1c;
+  color: #92400e;
   font-weight: 500;
 }
 .todo-line.done .todo-txt {
