@@ -31,16 +31,54 @@
       </view>
     </view>
 
-    <!-- 全病区速览 -->
+    <!-- 全病区速览（指标数字卡 + 可折叠床位分布，避免大段床号平铺糊屏） -->
     <view class="sum-card" v-if="sheet && sheet.summary">
-      <view class="sum-flow">
-        <text class="s-tag">在院 {{ sheet.summary.totalPatients }} 人</text>
-        <text class="s-tag red">未完待办 {{ sheet.summary.pendingTodoCount }} 项</text>
-        <text class="s-tag blue" v-if="sheet.summary.newBeds.length">New: {{ sheet.summary.newBeds.join('、') }}</text>
-        <text class="s-tag purple" v-if="sheet.summary.level1Beds.length">I级: {{ sheet.summary.level1Beds.join('、') }}</text>
-        <text class="s-tag teal" v-if="sheet.summary.ioBeds.length">出入量: {{ sheet.summary.ioBeds.join('、') }}</text>
+      <view class="sum-kpi-grid">
+        <view class="kpi-cell">
+          <text class="kpi-num">{{ sheet.summary.totalPatients || 0 }}</text>
+          <text class="kpi-label">在院人数</text>
+        </view>
+        <view class="kpi-cell">
+          <text class="kpi-num red">{{ sheet.summary.pendingTodoCount || 0 }}</text>
+          <text class="kpi-label">未完待办</text>
+        </view>
+        <view class="kpi-cell">
+          <text class="kpi-num purple">{{ (sheet.summary.level1Beds || []).length }}</text>
+          <text class="kpi-label">I级护理</text>
+        </view>
+        <view class="kpi-cell">
+          <text class="kpi-num teal">{{ (sheet.summary.ioBeds || []).length }}</text>
+          <text class="kpi-label">记出入量</text>
+        </view>
       </view>
-      <view class="sp-link" @tap="goSpecial">联动图5《每日特殊事项簿》 ›</view>
+
+      <!-- 折叠明细：点击展开查看具体床号 -->
+      <view class="sum-detail-list" v-if="summaryExpanded">
+        <view class="sum-detail-row" v-if="(sheet.summary.newBeds || []).length">
+          <text class="sd-badge blue">新入</text>
+          <text class="sd-beds">{{ sheet.summary.newBeds.join('、') }}</text>
+        </view>
+        <view class="sum-detail-row" v-if="(sheet.summary.level1Beds || []).length">
+          <text class="sd-badge purple">I级</text>
+          <text class="sd-beds">{{ sheet.summary.level1Beds.join('、') }}</text>
+        </view>
+        <view class="sum-detail-row" v-if="(sheet.summary.ioBeds || []).length">
+          <text class="sd-badge teal">出入量</text>
+          <text class="sd-beds">{{ sheet.summary.ioBeds.join('、') }}</text>
+        </view>
+      </view>
+
+      <view class="sum-foot-row">
+        <view
+          class="sum-toggle-btn"
+          v-if="(sheet.summary.newBeds || []).length || (sheet.summary.level1Beds || []).length || (sheet.summary.ioBeds || []).length"
+          @tap="summaryExpanded = !summaryExpanded"
+        >
+          <text>{{ summaryExpanded ? '收起床位明细 ▲' : '查看床位分布明细 ▼' }}</text>
+        </view>
+        <view v-else></view>
+        <view class="sp-link" @tap="goSpecial">联动《每日特殊事项簿》 ›</view>
+      </view>
     </view>
 
     <!-- 责任组过滤 + 仅看红字 -->
@@ -59,15 +97,15 @@
           </view>
         </view>
       </scroll-view>
-      <view class="hl-btn" :class="{ on: onlyHighlight }" @tap="onlyHighlight = !onlyHighlight">
+      <view class="hl-btn" :class="{ on: onlyHighlight }" @tap="toggleOnlyHighlight">
         {{ onlyHighlight ? '● 仅红字/待办' : '○ 仅红字/待办' }}
       </view>
     </view>
 
-    <!-- 逐床活页卡片 -->
-    <view class="bed-list" v-if="filteredBeds.length > 0">
+    <!-- 逐床活页卡片（支持分页） -->
+    <view class="bed-list" v-if="pagedBeds.length > 0">
       <view
-        v-for="b in filteredBeds"
+        v-for="b in pagedBeds"
         :key="b.patientId"
         class="bed-card"
         :class="{ star: b.hasStar, warn: !b.hasStar && b.hasRedHighlight }"
@@ -130,6 +168,21 @@
           <view class="f-btn gray" @tap="openAdd(b, 'BASE')">+ 底稿</view>
         </view>
       </view>
+
+      <!-- 逐床列表分页器（默认 5 条/页，支持切换 5 / 10 / 20） -->
+      <view class="bed-pagination" v-if="filteredBeds.length > 0">
+        <view class="bp-size-group">
+          <text class="bp-label">每页:</text>
+          <text :class="['bp-chip', bedPageSize === 5 ? 'active' : '']" @tap="setBedPageSize(5)">5</text>
+          <text :class="['bp-chip', bedPageSize === 10 ? 'active' : '']" @tap="setBedPageSize(10)">10</text>
+          <text :class="['bp-chip', bedPageSize === 20 ? 'active' : '']" @tap="setBedPageSize(20)">20</text>
+        </view>
+        <view class="bp-nav-group">
+          <button class="bp-nav-btn" size="mini" :disabled="bedCurrentPage <= 1" @tap="changeBedPage(-1)">上一页</button>
+          <text class="bp-indicator">{{ bedCurrentPage }} / {{ bedTotalPages }}</text>
+          <button class="bp-nav-btn" size="mini" :disabled="bedCurrentPage >= bedTotalPages" @tap="changeBedPage(1)">下一页</button>
+        </view>
+      </view>
     </view>
 
     <view class="empty-box" v-else>
@@ -160,19 +213,25 @@
         </view>
 
         <textarea
+          v-if="!submitting"
           class="note-input"
           v-model="addForm.content"
           placeholder="点击上方快捷词，或手工输入交班速记..."
           maxlength="300"
+          :fixed="true"
+          :show-confirm-bar="false"
         />
+        <view v-else class="note-input-static">{{ addForm.content || '正在保存…' }}</view>
 
         <view class="star-row" v-if="addForm.noteType !== 'BASE'" @tap="addForm.isStar = addForm.isStar ? 0 : 1">
           <text>{{ addForm.isStar ? '★ 已标为重点关注床位' : '☆ 标为重点关注床位（可选）' }}</text>
         </view>
 
         <view class="m-actions">
-          <button class="btn-cancel" @tap="showAddModal = false">取消</button>
-          <button class="btn-ok" :loading="submitting" @tap="submitAdd">保存</button>
+          <button class="btn-cancel" :disabled="submitting" @tap="showAddModal = false">取消</button>
+          <button class="btn-ok" :disabled="submitting" @tap="submitAdd">
+            {{ submitting ? '保存中…' : '保存' }}
+          </button>
         </view>
       </view>
     </view>
@@ -213,16 +272,20 @@
 
         <view class="sub-label">给接班护士的重点叮嘱（选填）</view>
         <textarea
+          v-if="!handoverSubmitting"
           class="note-input"
           v-model="handoverMemo"
           placeholder="例如：12床夜间密切关注尿量；7床明晨空腹采血…"
           maxlength="500"
+          :fixed="true"
+          :show-confirm-bar="false"
         />
+        <view v-else class="note-input-static">{{ handoverMemo || '正在汇总活页交班本并提交…' }}</view>
 
         <view class="m-actions">
-          <button class="btn-cancel" @tap="showSubmitModal = false">取消</button>
-          <button class="btn-ok" :loading="handoverSubmitting" @tap="confirmNurseSubmit">
-            确认提交交班
+          <button class="btn-cancel" :disabled="handoverSubmitting" @tap="showSubmitModal = false">取消</button>
+          <button class="btn-ok" :disabled="handoverSubmitting" @tap="confirmNurseSubmit">
+            {{ handoverSubmitting ? '提交中…' : '确认提交交班' }}
           </button>
         </view>
       </view>
@@ -267,7 +330,12 @@ const dateStr = ref(todayStr())
 const shiftCode = ref('NIGHT')
 const selectedGroupId = ref(null)
 const onlyHighlight = ref(false)
+const summaryExpanded = ref(false)
 const sheet = ref(null)
+
+// 逐床活页分页状态（默认 5 条/页，支持切换）
+const bedPageSize = ref(5)
+const bedCurrentPage = ref(1)
 
 const dutyGroups = computed(() => sheet.value?.dutyGroups || [])
 const currentShiftLabel = computed(() => {
@@ -326,6 +394,7 @@ async function confirmNurseSubmit() {
     return
   }
   handoverSubmitting.value = true
+  uni.showLoading({ title: '正在提交交班…', mask: true })
   try {
     const res = await nurseSubmitHandoverApi({
       wardId: wardId.value,
@@ -335,10 +404,20 @@ async function confirmNurseSubmit() {
       targetReceiverIds: selectedReceiverIds.value,
       useBedSheet: true
     })
+    uni.hideLoading()
     showSubmitModal.value = false
     const names = res?.targetReceiverNames || '接班护士'
-    uni.showToast({ title: `已提交交班，等待 ${names} 签名`, icon: 'success', duration: 2500 })
+    uni.showModal({
+      title: '交班提交成功',
+      content: `已提交本班交班，等待「${names}」手写签名确认。`,
+      showCancel: false,
+      confirmText: '返回首页',
+      success: () => {
+        uni.switchTab({ url: '/pages/index/index' })
+      }
+    })
   } catch (e) {
+    uni.hideLoading()
     uni.showToast({ title: e?.message || '提交交班失败', icon: 'none' })
   } finally {
     handoverSubmitting.value = false
@@ -348,6 +427,35 @@ const filteredBeds = computed(() => {
   const list = sheet.value?.beds || []
   return onlyHighlight.value ? list.filter((b) => b.hasRedHighlight) : list
 })
+
+const bedTotalPages = computed(() => {
+  return Math.max(1, Math.ceil(filteredBeds.value.length / bedPageSize.value))
+})
+
+const pagedBeds = computed(() => {
+  const safePage = Math.min(bedCurrentPage.value, bedTotalPages.value)
+  const start = (safePage - 1) * bedPageSize.value
+  return filteredBeds.value.slice(start, start + bedPageSize.value)
+})
+
+function setBedPageSize(size) {
+  if (bedPageSize.value === size) return
+  bedPageSize.value = size
+  bedCurrentPage.value = 1
+}
+
+function changeBedPage(delta) {
+  const target = bedCurrentPage.value + delta
+  if (target >= 1 && target <= bedTotalPages.value) {
+    bedCurrentPage.value = target
+    uni.pageScrollTo({ scrollTop: 0, duration: 200 })
+  }
+}
+
+function toggleOnlyHighlight() {
+  onlyHighlight.value = !onlyHighlight.value
+  bedCurrentPage.value = 1
+}
 
 const rosterNames = (arr) => {
   if (!arr || arr.length === 0) return '未排班'
@@ -370,16 +478,19 @@ async function loadSheet() {
 
 function onDateChange(e) {
   dateStr.value = e.detail.value
+  bedCurrentPage.value = 1
   loadSheet()
 }
 
 function switchShift(code) {
   shiftCode.value = code
+  bedCurrentPage.value = 1
   loadSheet()
 }
 
 function selectGroup(gid) {
   selectedGroupId.value = gid
+  bedCurrentPage.value = 1
   loadSheet()
 }
 
@@ -489,7 +600,7 @@ onPullDownRefresh(() => {
   background: #f4f6fa;
   padding: 20rpx;
   box-sizing: border-box;
-  padding-bottom: 60rpx;
+  padding-bottom: 160rpx;
 }
 .top-card {
   background: #fff;
@@ -552,31 +663,164 @@ onPullDownRefresh(() => {
 }
 .sum-card {
   background: #fff;
-  border-radius: 16rpx;
-  padding: 18rpx 20rpx;
+  border-radius: 18rpx;
+  padding: 20rpx;
   margin-bottom: 16rpx;
+  box-shadow: 0 2rpx 10rpx rgba(15, 23, 42, 0.04);
 }
-.sum-flow {
+.sum-kpi-grid {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  background: #f8fafc;
+  border-radius: 14rpx;
+  padding: 16rpx 8rpx;
+}
+.kpi-cell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.kpi-cell + .kpi-cell::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 16%;
+  height: 68%;
+  width: 1rpx;
+  background: #e2e8f0;
+}
+.kpi-num {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+}
+.kpi-num.red { color: #dc2626; }
+.kpi-num.purple { color: #7c3aed; }
+.kpi-num.teal { color: #0d9488; }
+.kpi-label {
+  font-size: 21rpx;
+  color: #64748b;
+  margin-top: 6rpx;
+}
+.sum-detail-list {
+  margin-top: 14rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx dashed #e2e8f0;
+  display: flex;
+  flex-direction: column;
   gap: 10rpx;
 }
-.s-tag {
-  font-size: 22rpx;
-  padding: 4rpx 14rpx;
-  border-radius: 8rpx;
-  background: #f1f5f9;
-  color: #1e293b;
+.sum-detail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
 }
-.s-tag.red { background: #fee2e2; color: #b91c1c; font-weight: 600; }
-.s-tag.blue { background: #dbeafe; color: #1d4ed8; }
-.s-tag.purple { background: #ede9fe; color: #6d28d9; }
-.s-tag.teal { background: #ccfbf1; color: #0f766e; }
+.sd-badge {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  font-weight: 600;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  line-height: 1.3;
+  min-width: 72rpx;
+  text-align: center;
+  box-sizing: border-box;
+}
+.sd-badge.blue { background: #dbeafe; color: #1d4ed8; }
+.sd-badge.purple { background: #ede9fe; color: #6d28d9; }
+.sd-badge.teal { background: #ccfbf1; color: #0f766e; }
+.sd-beds {
+  flex: 1;
+  font-size: 23rpx;
+  color: #334155;
+  line-height: 1.5;
+}
+.sum-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid #f1f5f9;
+}
+.sum-toggle-btn {
+  font-size: 22rpx;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 6rpx 16rpx;
+  border-radius: 20rpx;
+}
 .sp-link {
-  margin-top: 12rpx;
   font-size: 23rpx;
   color: #1677ff;
-  text-align: right;
+  font-weight: 500;
+}
+.bed-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff;
+  border-radius: 16rpx;
+  padding: 16rpx 20rpx;
+  margin-top: 4rpx;
+  box-shadow: 0 2rpx 10rpx rgba(15, 23, 42, 0.04);
+}
+.bp-size-group {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.bp-label {
+  font-size: 23rpx;
+  color: #64748b;
+}
+.bp-chip {
+  font-size: 22rpx;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 6rpx 16rpx;
+  border-radius: 20rpx;
+  font-weight: 500;
+}
+.bp-chip.active {
+  background: #1677ff;
+  color: #ffffff;
+  font-weight: 600;
+}
+.bp-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.bp-nav-btn {
+  margin: 0;
+  padding: 0 18rpx;
+  height: 52rpx;
+  line-height: 52rpx;
+  font-size: 22rpx;
+  color: #334155;
+  background: #f8fafc;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 26rpx;
+}
+.bp-nav-btn::after {
+  border: none;
+}
+.bp-nav-btn[disabled] {
+  color: #cbd5e1;
+  background: #f8fafc;
+}
+.bp-indicator {
+  font-size: 23rpx;
+  color: #475569;
+  font-weight: 600;
+  min-width: 64rpx;
+  text-align: center;
 }
 .filter-bar {
   display: flex;
@@ -887,7 +1131,8 @@ onPullDownRefresh(() => {
   border: 1px solid #cbd5e1;
   color: #1e293b;
 }
-.note-input {
+.note-input,
+.note-input-static {
   width: 100%;
   height: 160rpx;
   background: #f8fafc;
@@ -897,6 +1142,11 @@ onPullDownRefresh(() => {
   font-size: 26rpx;
   box-sizing: border-box;
   margin-bottom: 16rpx;
+}
+.note-input-static {
+  color: #64748b;
+  overflow: hidden;
+  line-height: 1.5;
 }
 .star-row {
   font-size: 25rpx;

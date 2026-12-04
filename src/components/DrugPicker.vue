@@ -45,28 +45,41 @@
       <text class="clear-btn" v-if="keyword" @tap="resetKeyword">清空</text>
     </view>
 
-    <!-- 联想面板 -->
-    <view class="result-panel" v-if="panelVisible">
-      <scroll-view scroll-y class="result-scroll">
-        <view
-          v-for="(r, i) in results"
-          :key="r.id || 'r' + i"
-          class="result-item"
-          @tap="choose(r)"
-        >
-          <view class="r-main">
-            <text class="r-name">{{ r.genericName }}</text>
-            <text class="r-spec" v-if="r.spec">{{ r.spec }}</text>
+    <!-- 联想面板（真机兼容：明确滚动高度 + 触摸期间防 blur 收起） -->
+    <view
+      class="result-panel"
+      v-if="panelVisible"
+      @touchstart="onPanelTouchStart"
+      @touchend="onPanelTouchEnd"
+      @touchcancel="onPanelTouchEnd"
+    >
+      <scroll-view
+        scroll-y
+        :show-scrollbar="true"
+        class="result-scroll"
+        :style="scrollStyle"
+      >
+        <view class="result-scroll-inner">
+          <view
+            v-for="(r, i) in results"
+            :key="r.id || 'r' + i"
+            class="result-item"
+            @tap="choose(r)"
+          >
+            <view class="r-main">
+              <text class="r-name">{{ r.genericName }}</text>
+              <text class="r-spec" v-if="r.spec">{{ r.spec }}</text>
+            </view>
+            <text class="r-tag pending" v-if="r.pending">待确认</text>
+            <text class="r-tag" v-if="r.highAlert === 1">高警示</text>
           </view>
-          <text class="r-tag pending" v-if="r.pending">待确认</text>
-          <text class="r-tag" v-if="r.highAlert === 1">高警示</text>
-        </view>
 
-        <view class="result-empty" v-if="!results.length && !loading">
-          <text>库里没有「{{ keyword }}」，点下面新增一条</text>
-        </view>
-        <view class="result-loading" v-if="loading">
-          <text>检索中…</text>
+          <view class="result-empty" v-if="!results.length && !loading">
+            <text>库里没有「{{ keyword }}」，点下面新增一条</text>
+          </view>
+          <view class="result-loading" v-if="loading">
+            <text>检索中…</text>
+          </view>
         </view>
       </scroll-view>
 
@@ -107,7 +120,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { searchDrugsApi, saveDrugApi, updateDrugStatusApi } from '../api/dict'
 
 const props = defineProps({
@@ -131,8 +144,38 @@ const newForm = reactive({ genericName: '', spec: '', aliasNames: '', isHighAler
 let timer = null
 let blurTimer = null
 let seq = 0
-// 正在点结果 / 正在填新增表单时，输入框失焦不能把面板收掉
+// 正在点结果 / 正在滑动面板 / 正在填新增表单时，输入框失焦不能把面板收掉
 let picking = false
+let panelReleaseTimer = null
+
+// 微信小程序真机 scroll-view 必须有明确 height 才能稳定纵向滚动，且高度需避开弹起的软键盘
+const scrollStyle = computed(() => {
+  if (results.value.length >= 4) {
+    return { height: '380rpx' }
+  }
+  return {}
+})
+
+function onPanelTouchStart() {
+  picking = true
+  if (blurTimer) {
+    clearTimeout(blurTimer)
+    blurTimer = null
+  }
+  if (panelReleaseTimer) {
+    clearTimeout(panelReleaseTimer)
+    panelReleaseTimer = null
+  }
+}
+
+function onPanelTouchEnd() {
+  if (panelReleaseTimer) clearTimeout(panelReleaseTimer)
+  // 留足时间让滑动惯性和 tap 事件完成，防止真机刚滑完就失焦关闭面板
+  panelReleaseTimer = setTimeout(() => {
+    picking = false
+    panelReleaseTimer = null
+  }, 400)
+}
 
 // 父页面提交后会清空 form.drugs，这里必须跟随，否则 chip 会残留
 watch(
@@ -516,7 +559,12 @@ function confirmDialog(title, content, confirmText) {
 }
 
 .result-scroll {
-  max-height: 520rpx;
+  max-height: 380rpx;
+  width: 100%;
+}
+
+.result-scroll-inner {
+  width: 100%;
 }
 
 .result-item {

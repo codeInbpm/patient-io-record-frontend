@@ -158,7 +158,10 @@ const saving = ref(false)
 
 const patientTypeOptions = [
   { label: '成人', value: 'ADULT' },
-  { label: '👶 婴儿', value: 'INFANT' }
+  { label: '老年', value: 'ELDERLY' },
+  { label: '儿童', value: 'CHILD' },
+  { label: '婴儿', value: 'INFANT' },
+  { label: '孕产妇', value: 'MATERNAL' }
 ]
 const admissionTypeOptions = [
   { label: '平诊', value: 'ROUTINE' },

@@ -12,7 +12,10 @@
       <!-- 补液药物：先定药，再定量；从字典选择，避免手打错字 -->
       <view class="form-item">
         <view class="item-label">
-          <text class="required">*</text>补液药物
+          <view class="label-main">
+            <text class="required">*</text>
+            <text>补液药物</text>
+          </view>
           <text class="sub-label">从字典选择，支持拼音首字母</text>
         </view>
         <DrugPicker v-model="form.drugs" :max="5" :route="form.usageType" />
@@ -45,7 +48,12 @@
 
       <!-- 给药用法 -->
       <view class="form-item">
-        <view class="item-label"><text class="required">*</text>给药用法</view>
+        <view class="item-label">
+          <view class="label-main">
+            <text class="required">*</text>
+            <text>给药用法</text>
+          </view>
+        </view>
         <view class="preset-chips">
           <view
             v-for="u in ['ivg', 'ibn']"
@@ -73,7 +81,12 @@
 
       <!-- 开始时间 -->
       <view class="form-item">
-        <view class="item-label"><text class="required">*</text>开始补液时间</view>
+        <view class="item-label">
+          <view class="label-main">
+            <text class="required">*</text>
+            <text>开始补液时间</text>
+          </view>
+        </view>
         <picker mode="time" :value="startTimeStr" @change="onStartTimeChange">
           <view class="picker-display">
             <text class="picker-val">今日 {{ startTimeStr }}</text>
@@ -84,7 +97,12 @@
 
       <!-- 预计拔针时间 -->
       <view class="form-item">
-        <view class="item-label"><text class="required">*</text>预计拔针时间 (护士预估)</view>
+        <view class="item-label">
+          <view class="label-main">
+            <text class="required">*</text>
+            <text>预计拔针时间 (护士预估)</text>
+          </view>
+        </view>
         <picker mode="time" :value="endTimeStr" @change="onEndTimeChange">
           <view class="picker-display">
             <text class="picker-val highlight">今日 {{ endTimeStr }}</text>
@@ -509,11 +527,19 @@ const handleSubmit = async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12rpx;
+}
+
+.item-label .label-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
 }
 
 .item-label .required {
   color: #ff4d4f;
-  margin-right: 4rpx;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .sub-label {

@@ -1,12 +1,38 @@
 <template>
   <view class="login-container">
-    <!-- 顶部品牌展示区域（参考图2设计） -->
+    <!-- 顶部柔和医疗蓝氛围装饰背景 -->
+    <view class="bg-orb orb-1"></view>
+    <view class="bg-orb orb-2"></view>
+
+    <!-- 顶部品牌展示区域 -->
     <view class="brand-section">
-      <view class="logo-box">
-        <text class="logo-emoji">💧</text>
+      <view class="logo-halo">
+        <view class="logo-box">
+          <text class="logo-emoji">💧</text>
+        </view>
       </view>
       <text class="brand-title">夜婷护记</text>
+      <view class="brand-pill">临床护理数字化工作台</view>
       <text class="brand-subtitle">住院病患液体平衡监测与 24h 出入量记录平台</text>
+
+      <!-- 核心能力亮点卡片 -->
+      <view class="feature-strip">
+        <view class="f-card">
+          <text class="f-badge blue">24h</text>
+          <text class="f-title">液体平衡</text>
+          <text class="f-desc">出入量智能预警</text>
+        </view>
+        <view class="f-card">
+          <text class="f-badge teal">Rx</text>
+          <text class="f-title">补液监护</text>
+          <text class="f-desc">药库检索防差错</text>
+        </view>
+        <view class="f-card">
+          <text class="f-badge indigo">签</text>
+          <text class="f-title">活页交班</text>
+          <text class="f-desc">手写签名全留痕</text>
+        </view>
+      </view>
     </view>
 
     <!-- 底部操作与授权区域 -->
@@ -120,87 +146,200 @@ function showProtocol() {
 
 <style>
 .login-container {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
   min-height: 100vh;
-  padding: 160rpx 48rpx 100rpx 48rpx;
-  background-color: #ffffff;
+  padding: 120rpx 44rpx 88rpx 44rpx;
+  background: linear-gradient(180deg, #edf4ff 0%, #f8fbff 42%, #ffffff 100%);
   box-sizing: border-box;
 }
 
+.bg-orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.orb-1 {
+  width: 460rpx;
+  height: 460rpx;
+  top: -160rpx;
+  right: -120rpx;
+  background: radial-gradient(circle, rgba(22, 119, 255, 0.14) 0%, rgba(22, 119, 255, 0) 72%);
+}
+
+.orb-2 {
+  width: 380rpx;
+  height: 380rpx;
+  top: 180rpx;
+  left: -140rpx;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.12) 0%, rgba(56, 189, 248, 0) 72%);
+}
+
 .brand-section {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 100rpx;
-}
-
-.logo-box {
-  width: 190rpx;
-  height: 190rpx;
-  background: linear-gradient(135deg, #1677ff 0%, #0958d9 100%);
-  border-radius: 40rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 16rpx 40rpx rgba(22, 119, 255, 0.28);
-  margin-bottom: 44rpx;
-}
-
-.logo-emoji {
-  font-size: 96rpx;
-}
-
-.brand-title {
-  font-size: 52rpx;
-  font-weight: 700;
-  color: #1a1a1a;
-  letter-spacing: 2rpx;
-  margin-bottom: 20rpx;
-}
-
-.brand-subtitle {
-  font-size: 28rpx;
-  color: #8c8c8c;
-  text-align: center;
-  line-height: 1.5;
-}
-
-.action-section {
+  position: relative;
+  z-index: 1;
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-bottom: 80rpx;
+  margin-top: 48rpx;
+}
+
+.logo-halo {
+  padding: 18rpx;
+  border-radius: 52rpx;
+  background: rgba(22, 119, 255, 0.08);
+  margin-bottom: 34rpx;
+}
+
+.logo-box {
+  width: 176rpx;
+  height: 176rpx;
+  background: linear-gradient(135deg, #2563eb 0%, #1677ff 55%, #0ea5e9 100%);
+  border-radius: 42rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 18rpx 38rpx rgba(22, 119, 255, 0.3);
+}
+
+.logo-emoji {
+  font-size: 92rpx;
+}
+
+.brand-title {
+  font-size: 54rpx;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: 4rpx;
+  margin-bottom: 14rpx;
+}
+
+.brand-pill {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #1677ff;
+  background: #e6f4ff;
+  border: 1rpx solid #bae0ff;
+  padding: 6rpx 22rpx;
+  border-radius: 24rpx;
+  margin-bottom: 18rpx;
+}
+
+.brand-subtitle {
+  font-size: 26rpx;
+  color: #64748b;
+  text-align: center;
+  line-height: 1.5;
+  margin-bottom: 48rpx;
+}
+
+.feature-strip {
+  width: 100%;
+  display: flex;
+  gap: 16rpx;
+}
+
+.f-card {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid #e8f0fe;
+  border-radius: 20rpx;
+  padding: 22rpx 12rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.04);
+}
+
+.f-badge {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 700;
+  margin-bottom: 12rpx;
+}
+
+.f-badge.blue {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.f-badge.teal {
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.f-badge.indigo {
+  background: #eef2ff;
+  color: #4338ca;
+}
+
+.f-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 6rpx;
+}
+
+.f-desc {
+  font-size: 20rpx;
+  color: #64748b;
+  line-height: 1.3;
+}
+
+.action-section {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 40rpx;
 }
 
 .wx-login-btn {
   width: 100%;
   height: 100rpx;
   line-height: 100rpx;
-  background-color: #07c160;
+  background: linear-gradient(135deg, #10b981 0%, #07c160 100%);
   border-radius: 50rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   border: none;
-  box-shadow: 0 12rpx 30rpx rgba(7, 193, 96, 0.28);
-  margin-bottom: 36rpx;
+  box-shadow: 0 14rpx 32rpx rgba(7, 193, 96, 0.3);
+  margin-bottom: 28rpx;
+}
+
+.wx-login-btn::after,
+.guest-browse-btn::after {
+  border: none;
 }
 
 .wx-login-btn:active {
-  background-color: #06ad56;
+  opacity: 0.9;
 }
 
 .guest-browse-btn {
   width: 100%;
-  height: 84rpx;
-  line-height: 84rpx;
-  background-color: #f5f7fa;
-  color: #595959;
+  height: 86rpx;
+  line-height: 86rpx;
+  background-color: #ffffff;
+  color: #475569;
   font-size: 28rpx;
+  font-weight: 500;
+  border: 1rpx solid #e2e8f0;
   border-radius: 48rpx;
   margin-bottom: 32rpx;
 }

@@ -1558,27 +1558,33 @@ onPullDownRefresh(async () => {
 .header-card {
   background: linear-gradient(135deg, #1677ff 0%, #0958d9 100%);
   color: #ffffff;
-  border-radius: 20rpx;
-  padding: 28rpx;
-  box-shadow: 0 8rpx 20rpx rgba(22, 119, 255, 0.2);
+  border-radius: 24rpx;
+  padding: 30rpx 26rpx 26rpx;
+  box-shadow: 0 10rpx 26rpx rgba(22, 119, 255, 0.22);
 }
 
 .top-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20rpx;
+  gap: 12rpx;
+  margin-bottom: 22rpx;
 }
 
 .ward-selector {
   display: flex;
   align-items: center;
+  min-width: 0;
+  flex: 1;
 }
 
 .ward-name {
-  font-size: 34rpx;
-  font-weight: bold;
-  margin-right: 12rpx;
+  font-size: 36rpx;
+  font-weight: 700;
+  margin-right: 10rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .arrow-down {
@@ -1716,9 +1722,10 @@ onPullDownRefresh(async () => {
 .stats-row {
   display: flex;
   justify-content: space-between;
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 12rpx;
-  padding: 16rpx 10rpx;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1rpx solid rgba(255, 255, 255, 0.18);
+  border-radius: 16rpx;
+  padding: 22rpx 12rpx;
 }
 
 .stat-item {
@@ -1733,14 +1740,16 @@ onPullDownRefresh(async () => {
 }
 
 .stat-num {
-  font-size: 32rpx;
-  font-weight: bold;
+  font-size: 42rpx;
+  font-weight: 700;
+  line-height: 1.15;
 }
 
 .stat-label {
-  font-size: 22rpx;
-  opacity: 0.85;
-  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.92);
+  margin-top: 8rpx;
+  white-space: nowrap;
 }
 
 .color-in { color: #a0d911; }
@@ -2139,10 +2148,10 @@ onPullDownRefresh(async () => {
 
 .quick-feature-bar {
   display: flex;
-  gap: 10rpx;
-  margin-top: 16rpx;
-  padding-top: 16rpx;
-  border-top: 1rpx solid rgba(255, 255, 255, 0.2);
+  gap: 12rpx;
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid rgba(255, 255, 255, 0.22);
 }
 
 .feature-capsule {
@@ -2152,49 +2161,56 @@ onPullDownRefresh(async () => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4rpx;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 18rpx;
-  padding: 12rpx 4rpx;
+  gap: 10rpx;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1rpx solid rgba(255, 255, 255, 0.22);
+  border-radius: 20rpx;
+  padding: 20rpx 6rpx;
+  min-height: 124rpx;
+  box-sizing: border-box;
 }
 
 .feature-capsule.schedule {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .feature-capsule.sign {
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.26);
 }
 
 .capsule-badge {
   position: absolute;
-  top: -10rpx;
-  right: 4rpx;
-  min-width: 30rpx;
-  height: 30rpx;
+  top: -8rpx;
+  right: 2rpx;
+  min-width: 34rpx;
+  height: 34rpx;
   padding: 0 8rpx;
-  border-radius: 15rpx;
+  border-radius: 17rpx;
   background: #ff4d4f;
   color: #ffffff;
-  font-size: 20rpx;
-  line-height: 30rpx;
+  font-size: 21rpx;
+  line-height: 34rpx;
   text-align: center;
-  font-weight: 600;
+  font-weight: 700;
+  box-shadow: 0 2rpx 8rpx rgba(255, 77, 79, 0.4);
 }
 
 .feature-capsule.handover {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .capsule-icon {
-  font-size: 28rpx;
+  font-size: 44rpx;
+  line-height: 1;
   margin-right: 0;
 }
 
 .capsule-text {
-  font-size: 26rpx;
+  font-size: 24rpx;
   color: #ffffff;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .quick-btn.view {

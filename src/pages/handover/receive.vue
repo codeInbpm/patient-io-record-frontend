@@ -18,7 +18,7 @@
 
       <view v-else class="list">
         <view
-          v-for="item in pending"
+          v-for="item in pagedPending"
           :key="item.id"
           class="p-card"
           :class="{ done: item.status === 'CONFIRMED' }"
@@ -51,6 +51,21 @@
           </view>
           <view class="p-foot" v-else>
             <text class="p-wait">等待 {{ item.targetReceiverNames || '接班护士' }} 签名确认（点击查看） ›</text>
+          </view>
+        </view>
+
+        <!-- 待接班列表分页器（默认 5 条/页，支持切换 5 / 10 / 20） -->
+        <view class="rx-pagination" v-if="pending.length > 0">
+          <view class="rx-size-group">
+            <text class="rx-label">每页:</text>
+            <text :class="['rx-chip', pendingPageSize === 5 ? 'active' : '']" @tap="setPendingPageSize(5)">5</text>
+            <text :class="['rx-chip', pendingPageSize === 10 ? 'active' : '']" @tap="setPendingPageSize(10)">10</text>
+            <text :class="['rx-chip', pendingPageSize === 20 ? 'active' : '']" @tap="setPendingPageSize(20)">20</text>
+          </view>
+          <view class="rx-nav-group">
+            <button class="rx-nav-btn" size="mini" :disabled="pendingCurrentPage <= 1" @tap="changePendingPage(-1)">上一页</button>
+            <text class="rx-indicator">{{ pendingCurrentPage }} / {{ pendingTotalPages }}</text>
+            <button class="rx-nav-btn" size="mini" :disabled="pendingCurrentPage >= pendingTotalPages" @tap="changePendingPage(1)">下一页</button>
           </view>
         </view>
       </view>
@@ -94,13 +109,104 @@
         <text class="pre-text memo-text">{{ current.memo }}</text>
       </view>
 
-      <!-- 交班报告 -->
+      <!-- 交班报告（结构化高亮排版：重点床位与红字/待办/警示置顶突出，常规床位可折叠） -->
       <view class="card" v-if="current.reportText">
         <view class="card-title">
           <text class="dot blue"></text>
           <text>交班报告</text>
+          <text class="report-badge" v-if="parsedReport.structured && parsedReport.highlightBeds.length > 0">
+            重点 {{ parsedReport.highlightBeds.length }} 床
+          </text>
         </view>
-        <text class="pre-text">{{ current.reportText }}</text>
+
+        <template v-if="parsedReport.structured">
+          <!-- 1. 病区概况 -->
+          <view class="rp-section" v-if="parsedReport.summaryItems.length">
+            <view class="rp-sec-title">一、病区概况</view>
+            <view class="rp-summary-list">
+              <view class="rp-summary-row" v-for="(s, idx) in parsedReport.summaryItems" :key="'sum-' + idx">
+                <text class="rp-sum-label" v-if="s.label">{{ s.label }}</text>
+                <text class="rp-sum-val">{{ s.value }}</text>
+              </view>
+            </view>
+          </view>
+
+          <!-- 2. 重点关注床位（有警示 / 重点 / 待办 / 标星，高亮置顶，支持分页） -->
+          <view class="rp-section" v-if="parsedReport.highlightBeds.length">
+            <view class="rp-sec-title highlight-title">
+              二、重点交接床位（{{ parsedReport.highlightBeds.length }}床）
+            </view>
+            <view class="rp-bed-list">
+              <view
+                class="rp-bed-card"
+                :class="{ star: b.isStar }"
+                v-for="(b, idx) in pagedHighlightBeds"
+                :key="'hb-' + idx"
+              >
+                <view class="rp-bed-head">
+                  <text v-if="b.isStar" class="rp-star">★</text>
+                  <text class="rp-bed-no">{{ b.bedNo }}</text>
+                  <text class="rp-bed-name">{{ b.patientName }}</text>
+                </view>
+                <!-- 警示 / 重点 / 待办高亮条 -->
+                <view class="rp-highlights" v-if="b.alerts.length || b.reds.length || b.todos.length">
+                  <view class="rp-hl-line alert" v-for="(a, ai) in b.alerts" :key="'a-' + ai">
+                    <text class="rp-pill red">警示</text>
+                    <text class="rp-hl-txt">{{ a }}</text>
+                  </view>
+                  <view class="rp-hl-line red" v-for="(r, ri) in b.reds" :key="'r-' + ri">
+                    <text class="rp-pill red-outline">重点</text>
+                    <text class="rp-hl-txt red">{{ r }}</text>
+                  </view>
+                  <view class="rp-hl-line todo" v-for="(t, ti) in b.todos" :key="'t-' + ti">
+                    <text class="rp-pill orange">待办</text>
+                    <text class="rp-hl-txt orange">{{ t }}</text>
+                  </view>
+                </view>
+                <!-- 常规底稿信息 -->
+                <view class="rp-base-line" v-if="b.baseText">{{ b.baseText }}</view>
+              </view>
+            </view>
+
+            <!-- 重点床位分页器（默认 5 床/页，超过 5 床时展示） -->
+            <view class="rx-pagination compact" v-if="parsedReport.highlightBeds.length > 5">
+              <view class="rx-size-group">
+                <text class="rx-label">每页:</text>
+                <text :class="['rx-chip', hlPageSize === 5 ? 'active' : '']" @tap="setHlPageSize(5)">5</text>
+                <text :class="['rx-chip', hlPageSize === 10 ? 'active' : '']" @tap="setHlPageSize(10)">10</text>
+                <text :class="['rx-chip', hlPageSize === 20 ? 'active' : '']" @tap="setHlPageSize(20)">20</text>
+              </view>
+              <view class="rx-nav-group">
+                <button class="rx-nav-btn" size="mini" :disabled="hlCurrentPage <= 1" @tap="changeHlPage(-1)">上一页</button>
+                <text class="rx-indicator">{{ hlCurrentPage }} / {{ hlTotalPages }}</text>
+                <button class="rx-nav-btn" size="mini" :disabled="hlCurrentPage >= hlTotalPages" @tap="changeHlPage(1)">下一页</button>
+              </view>
+            </view>
+          </view>
+
+          <!-- 3. 其余常规床位（默认折叠，点开可逐床核对） -->
+          <view class="rp-section" v-if="parsedReport.normalBeds.length">
+            <view class="rp-normal-toggle" @tap="showNormalBeds = !showNormalBeds">
+              <text>其余常规床位（{{ parsedReport.normalBeds.length }}床）</text>
+              <text class="rp-toggle-arrow">{{ showNormalBeds ? '收起 ▲' : '展开查看 ▼' }}</text>
+            </view>
+            <view class="rp-normal-list" v-if="showNormalBeds">
+              <view class="rp-normal-row" v-for="(b, idx) in parsedReport.normalBeds" :key="'nb-' + idx">
+                <text class="rp-nb-head">{{ b.bedNo }} {{ b.patientName }}</text>
+                <text class="rp-nb-body">{{ b.baseText || '常规护理' }}</text>
+              </view>
+            </view>
+          </view>
+
+          <!-- 4. 特殊事项补充 -->
+          <view class="rp-section" v-if="parsedReport.specialText">
+            <view class="rp-sec-title">三、特殊事项登记簿补充</view>
+            <view class="rp-special-box">{{ parsedReport.specialText }}</view>
+          </view>
+        </template>
+
+        <!-- 非标准格式回退 -->
+        <text v-else class="pre-text">{{ current.reportText }}</text>
       </view>
 
       <!-- 已确认：展示签名留痕 -->
@@ -219,6 +325,153 @@ const current = ref(null)
 const receiverName = ref('')
 const agreed = ref(false)
 const submitting = ref(false)
+const showNormalBeds = ref(false)
+
+// 列表态分页（默认 5 条/页）
+const pendingPageSize = ref(5)
+const pendingCurrentPage = ref(1)
+const pendingTotalPages = computed(() => Math.max(1, Math.ceil(pending.value.length / pendingPageSize.value)))
+const pagedPending = computed(() => {
+  const safe = Math.min(pendingCurrentPage.value, pendingTotalPages.value)
+  const start = (safe - 1) * pendingPageSize.value
+  return pending.value.slice(start, start + pendingPageSize.value)
+})
+function setPendingPageSize(size) {
+  if (pendingPageSize.value === size) return
+  pendingPageSize.value = size
+  pendingCurrentPage.value = 1
+}
+function changePendingPage(delta) {
+  const target = pendingCurrentPage.value + delta
+  if (target >= 1 && target <= pendingTotalPages.value) {
+    pendingCurrentPage.value = target
+    uni.pageScrollTo({ scrollTop: 0, duration: 200 })
+  }
+}
+
+// 详情态重点床位分页（默认 5 床/页）
+const hlPageSize = ref(5)
+const hlCurrentPage = ref(1)
+const hlTotalPages = computed(() => Math.max(1, Math.ceil((parsedReport.value.highlightBeds || []).length / hlPageSize.value)))
+const pagedHighlightBeds = computed(() => {
+  const list = parsedReport.value.highlightBeds || []
+  const safe = Math.min(hlCurrentPage.value, hlTotalPages.value)
+  const start = (safe - 1) * hlPageSize.value
+  return list.slice(start, start + hlPageSize.value)
+})
+function setHlPageSize(size) {
+  if (hlPageSize.value === size) return
+  hlPageSize.value = size
+  hlCurrentPage.value = 1
+}
+function changeHlPage(delta) {
+  const target = hlCurrentPage.value + delta
+  if (target >= 1 && target <= hlTotalPages.value) {
+    hlCurrentPage.value = target
+  }
+}
+
+/**
+ * 将后端汇总的交班报告文本解析为结构化区块：
+ * - 重点床位（含【警示】/【重点】/【待办】/★）置顶高亮；
+ * - 常规床位可折叠，突出接班核心信息。
+ */
+const parsedReport = computed(() => {
+  const raw = current.value?.reportText || ''
+  if (!raw || !raw.includes('逐床交班重点')) {
+    return { structured: false, summaryItems: [], highlightBeds: [], normalBeds: [], specialText: '' }
+  }
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  const summaryItems = []
+  const highlightBeds = []
+  const normalBeds = []
+  const specialLines = []
+  let section = ''
+
+  for (const line of lines) {
+    if (line.startsWith('一、病区概况')) {
+      section = 'summary'
+      continue
+    }
+    if (line.startsWith('二、逐床交班重点')) {
+      section = 'beds'
+      continue
+    }
+    if (line.startsWith('三、特殊事项')) {
+      section = 'special'
+      continue
+    }
+
+    if (section === 'summary') {
+      const cleanLine = line.replace(/。$/, '')
+      const parts = cleanLine.split('；').map((s) => s.trim()).filter(Boolean)
+      for (const p of parts) {
+        const idx = p.indexOf('：')
+        if (idx > 0) {
+          summaryItems.push({ label: p.slice(0, idx), value: p.slice(idx + 1) })
+        } else {
+          summaryItems.push({ label: '', value: p })
+        }
+      }
+    } else if (section === 'beds') {
+      if (line.startsWith('（暂无')) continue
+      const isStar = line.startsWith('★')
+      const bodyLine = isStar ? line.replace(/^★\s*/, '') : line
+      const colonIdx = bodyLine.indexOf('：')
+      if (colonIdx <= 0) continue
+      const header = bodyLine.slice(0, colonIdx).trim()
+      const content = bodyLine.slice(colonIdx + 1).trim()
+      const hParts = header.split(/\s+/)
+      const bedNo = hParts[0] || header
+      const patientName = hParts.slice(1).join(' ')
+
+      const segs = content.split('；').map((s) => s.trim()).filter(Boolean)
+      const alerts = []
+      const reds = []
+      const todos = []
+      const bases = []
+
+      for (const seg of segs) {
+        if (seg.startsWith('【警示】')) {
+          alerts.push(seg.replace(/^【警示】/, '').trim())
+        } else if (seg.startsWith('【重点】')) {
+          reds.push(seg.replace(/^【重点】/, '').trim())
+        } else if (seg.startsWith('★')) {
+          reds.push(seg.replace(/^★\s*/, '').trim())
+        } else if (seg.startsWith('【待办】')) {
+          todos.push(seg.replace(/^【待办】/, '').trim())
+        } else {
+          bases.push(seg)
+        }
+      }
+
+      const bedObj = {
+        isStar,
+        bedNo,
+        patientName,
+        alerts,
+        reds,
+        todos,
+        baseText: bases.join(' · ')
+      }
+      if (isStar || alerts.length || reds.length || todos.length) {
+        highlightBeds.push(bedObj)
+      } else {
+        normalBeds.push(bedObj)
+      }
+    } else if (section === 'special') {
+      specialLines.push(line)
+    }
+  }
+
+  return {
+    structured: true,
+    summaryItems,
+    highlightBeds,
+    normalBeds,
+    specialText: specialLines.join('\n')
+  }
+})
 
 /* ---------------- 画板（Canvas 2D 同层渲染，彻底消除旧版原生 canvas 闪屏） ---------------- */
 let canvasNode = null
@@ -379,6 +632,8 @@ async function openDetail(id) {
   try {
     const data = await getShiftHandoverDetailApi(id)
     current.value = data
+    hlCurrentPage.value = 1
+    showNormalBeds.value = false
     if (!receiverName.value) {
       receiverName.value = userStore.userInfo?.realName || ''
     }
@@ -432,12 +687,19 @@ async function submitReceive() {
     current.value = data
     uni.hideLoading()
     const bedCount = data && data.handoverBedCount ? data.handoverBedCount : 0
-    uni.showToast({
-      title: bedCount > 0 ? `接班完成，已自动移交 ${bedCount} 床` : '接班确认完成',
-      icon: 'success',
-      duration: 2500
+    const bedNos = data && data.handoverBedNos ? `（${data.handoverBedNos}）` : ''
+    const msg = bedCount > 0
+      ? `已完成手写签名接班，已自动移交 ${bedCount} 张床位${bedNos}。`
+      : '已完成手写签名接班，签名已归档留痕。'
+    uni.showModal({
+      title: '接班完成',
+      content: msg,
+      showCancel: false,
+      confirmText: '返回首页',
+      success: () => {
+        uni.switchTab({ url: '/pages/index/index' })
+      }
     })
-    loadPending()
   } catch (e) {
     uni.hideLoading()
     uni.showToast({ title: e?.message || '确认失败，请重试', icon: 'none' })
@@ -681,6 +943,212 @@ onReady(() => {
   color: #7c2d12;
 }
 
+/* ---------- 结构化交班报告排版 ---------- */
+.report-badge {
+  margin-left: auto;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1rpx solid #fecaca;
+  padding: 4rpx 14rpx;
+  border-radius: 20rpx;
+}
+.rp-section {
+  margin-top: 18rpx;
+}
+.rp-section:first-child {
+  margin-top: 0;
+}
+.rp-sec-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 12rpx;
+}
+.rp-sec-title.highlight-title {
+  color: #b91c1c;
+}
+.rp-summary-list {
+  background: #f8fafc;
+  border-radius: 14rpx;
+  padding: 14rpx 18rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.rp-summary-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10rpx;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+.rp-sum-label {
+  flex-shrink: 0;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #1d4ed8;
+  background: #eff6ff;
+  padding: 2rpx 12rpx;
+  border-radius: 8rpx;
+}
+.rp-sum-val {
+  flex: 1;
+  color: #334155;
+}
+.rp-bed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+.rp-bed-card {
+  background: #ffffff;
+  border: 1rpx solid #e2e8f0;
+  border-left: 8rpx solid #f97316;
+  border-radius: 14rpx;
+  padding: 16rpx 18rpx;
+}
+.rp-bed-card.star {
+  border-left-color: #dc2626;
+  background: #fffafa;
+}
+.rp-bed-head {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-bottom: 10rpx;
+}
+.rp-star {
+  color: #dc2626;
+  font-size: 28rpx;
+}
+.rp-bed-no {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #1677ff;
+  background: #edf4ff;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+}
+.rp-bed-name {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #111827;
+}
+.rp-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  margin-bottom: 8rpx;
+}
+.rp-hl-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 10rpx;
+  padding: 8rpx 12rpx;
+  border-radius: 10rpx;
+  font-size: 24rpx;
+  line-height: 1.45;
+}
+.rp-hl-line.alert,
+.rp-hl-line.red {
+  background: #fef2f2;
+}
+.rp-hl-line.todo {
+  background: #fffbeb;
+}
+.rp-pill {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  font-weight: 700;
+  padding: 2rpx 10rpx;
+  border-radius: 6rpx;
+  line-height: 1.4;
+}
+.rp-pill.red {
+  background: #dc2626;
+  color: #ffffff;
+}
+.rp-pill.red-outline {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.rp-pill.orange {
+  background: #fef3c7;
+  color: #b45309;
+}
+.rp-hl-txt {
+  flex: 1;
+  color: #991b1b;
+  font-weight: 600;
+}
+.rp-hl-txt.orange {
+  color: #92400e;
+  font-weight: 500;
+}
+.rp-base-line {
+  font-size: 23rpx;
+  color: #64748b;
+  line-height: 1.5;
+  padding-top: 6rpx;
+  border-top: 1rpx dashed #f1f5f9;
+}
+.rp-normal-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f8fafc;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+  font-size: 25rpx;
+  color: #475569;
+  font-weight: 500;
+}
+.rp-toggle-arrow {
+  font-size: 23rpx;
+  color: #1677ff;
+}
+.rp-normal-list {
+  margin-top: 10rpx;
+  background: #f8fafc;
+  border-radius: 12rpx;
+  padding: 8rpx 16rpx;
+}
+.rp-normal-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+  padding: 12rpx 0;
+  border-bottom: 1rpx solid #eef2f6;
+  font-size: 24rpx;
+  line-height: 1.45;
+}
+.rp-normal-row:last-child {
+  border-bottom: none;
+}
+.rp-nb-head {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: #1e293b;
+  min-width: 140rpx;
+}
+.rp-nb-body {
+  flex: 1;
+  color: #64748b;
+}
+.rp-special-box {
+  background: #fffbeb;
+  border: 1rpx solid #fde68a;
+  border-radius: 12rpx;
+  padding: 14rpx 18rpx;
+  font-size: 25rpx;
+  color: #78350f;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
 /* ---------- 签名 ---------- */
 .hint {
   display: block;
@@ -822,6 +1290,77 @@ onReady(() => {
   text-align: center;
   font-size: 22rpx;
   color: #9ca3af;
+}
+
+/* ---------- 通用分页器 ---------- */
+.rx-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff;
+  border-radius: 16rpx;
+  padding: 16rpx 20rpx;
+  margin-top: 12rpx;
+  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.04);
+}
+.rx-pagination.compact {
+  background: #f8fafc;
+  border: 1rpx solid #eef2f6;
+  box-shadow: none;
+  padding: 12rpx 16rpx;
+  margin-top: 14rpx;
+}
+.rx-size-group {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.rx-label {
+  font-size: 22rpx;
+  color: #64748b;
+}
+.rx-chip {
+  font-size: 22rpx;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 6rpx 14rpx;
+  border-radius: 20rpx;
+  font-weight: 500;
+}
+.rx-chip.active {
+  background: #1677ff;
+  color: #ffffff;
+  font-weight: 600;
+}
+.rx-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+.rx-nav-btn {
+  margin: 0;
+  padding: 0 16rpx;
+  height: 50rpx;
+  line-height: 50rpx;
+  font-size: 22rpx;
+  color: #334155;
+  background: #ffffff;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 25rpx;
+}
+.rx-nav-btn::after {
+  border: none;
+}
+.rx-nav-btn[disabled] {
+  color: #cbd5e1;
+  background: #f8fafc;
+}
+.rx-indicator {
+  font-size: 22rpx;
+  color: #475569;
+  font-weight: 600;
+  min-width: 60rpx;
+  text-align: center;
 }
 .sign-missing {
   margin-top: 16rpx;

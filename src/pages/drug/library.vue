@@ -22,7 +22,11 @@
     </view>
 
     <scroll-view scroll-y class="list">
-      <view class="item" v-for="d in list" :key="d.id">
+      <view
+        :class="['item', d.highAlert === 1 ? 'item-high-alert' : '', d.status === 2 ? 'item-disabled' : '']"
+        v-for="d in list"
+        :key="d.id"
+      >
         <view class="item-main" @tap="openEdit(d)">
           <view class="line1">
             <text :class="['name', d.status === 2 ? 'name-off' : '']">{{ d.genericName }}</text>
@@ -30,13 +34,20 @@
             <text class="tag warn" v-if="d.pending">待确认</text>
             <text class="tag mute" v-if="d.status === 2">已停用</text>
           </view>
-          <text class="spec">{{ d.spec || '未填规格' }}</text>
+          <view class="spec-row">
+            <text class="spec-pill">{{ d.spec || '未填规格' }}</text>
+          </view>
           <text class="alias" v-if="d.aliasNames">别名：{{ d.aliasNames }}</text>
           <text class="alias" v-if="d.tradeName">商品名：{{ d.tradeName }}</text>
         </view>
         <view class="item-ops">
-          <text class="op" @tap.stop="toggle(d)">{{ d.status === 2 ? '启用' : '停用' }}</text>
-          <text class="op op-danger" @tap.stop="remove(d)">删除</text>
+          <view
+            :class="['op-btn', d.status === 2 ? 'op-enable' : 'op-disable']"
+            @tap.stop="toggle(d)"
+          >
+            {{ d.status === 2 ? '启用' : '停用' }}
+          </view>
+          <view class="op-btn op-danger" @tap.stop="remove(d)">删除</view>
         </view>
       </view>
 
@@ -325,16 +336,30 @@ function remove(d) {
 
 .item {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   background: #ffffff;
-  border-radius: 12rpx;
-  padding: 20rpx;
-  margin-bottom: 14rpx;
+  border: 1rpx solid #edf2f7;
+  border-radius: 18rpx;
+  margin-bottom: 16rpx;
+  overflow: hidden;
+  box-shadow: 0 2rpx 10rpx rgba(15, 23, 42, 0.03);
+}
+
+.item-high-alert {
+  border-left: 8rpx solid #ef4444;
+}
+
+.item-disabled {
+  opacity: 0.78;
 }
 
 .item-main {
   flex: 1;
   min-width: 0;
+  padding: 22rpx 24rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .line1 {
@@ -345,67 +370,101 @@ function remove(d) {
 }
 
 .name {
-  font-size: 28rpx;
-  color: #262626;
-  font-weight: 500;
+  font-size: 30rpx;
+  color: #111827;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .name-off {
-  color: #bfbfbf;
+  color: #9ca3af;
   text-decoration: line-through;
 }
 
 .tag {
   font-size: 20rpx;
-  border-radius: 6rpx;
-  padding: 3rpx 8rpx;
+  font-weight: 600;
+  border-radius: 8rpx;
+  padding: 4rpx 12rpx;
+  line-height: 1.2;
 }
 
 .tag.danger {
-  color: #cf1322;
-  background: #fff1f0;
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1rpx solid #fecaca;
 }
 
 .tag.warn {
-  color: #ad6800;
-  background: #fffbe6;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1rpx solid #fde68a;
 }
 
 .tag.mute {
-  color: #8c8c8c;
-  background: #f5f5f5;
+  color: #6b7280;
+  background: #f3f4f6;
 }
 
-.spec {
-  display: block;
-  font-size: 24rpx;
-  color: #595959;
-  margin-top: 8rpx;
+.spec-row {
+  margin-top: 10rpx;
+  display: flex;
+  align-items: center;
+}
+
+.spec-pill {
+  font-size: 23rpx;
+  color: #1e40af;
+  background: #eff6ff;
+  padding: 4rpx 14rpx;
+  border-radius: 8rpx;
+  font-weight: 500;
 }
 
 .alias {
   display: block;
   font-size: 22rpx;
-  color: #a6a6a6;
-  margin-top: 4rpx;
+  color: #64748b;
+  margin-top: 8rpx;
+  line-height: 1.4;
 }
 
 .item-ops {
+  width: 124rpx;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 10rpx;
-  margin-left: 16rpx;
+  border-left: 1rpx solid #f1f5f9;
+  background: #fafbfc;
 }
 
-.op {
-  font-size: 24rpx;
+.op-btn {
+  flex: 1;
+  min-height: 74rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26rpx;
+  font-weight: 600;
+  text-align: center;
+}
+
+.op-btn:active {
+  background: #f1f5f9;
+}
+
+.op-disable {
+  color: #d97706;
+  border-bottom: 1rpx solid #f1f5f9;
+}
+
+.op-enable {
   color: #1677ff;
-  padding: 6rpx 4rpx;
+  border-bottom: 1rpx solid #f1f5f9;
 }
 
 .op-danger {
-  color: #cf1322;
+  color: #dc2626;
 }
 
 .empty,

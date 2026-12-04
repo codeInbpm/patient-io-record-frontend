@@ -333,12 +333,38 @@
           </view>
         </view>
 
-        <!-- 加载更多，替代上一页/下一页翻页 -->
-        <view class="load-more" v-if="hasMoreSummaries" @tap="loadMoreSummary">
-          加载更多（已显示 {{ pagedPatientSummaries.length }} / {{ filteredPatientSummaries.length }} 人）
-        </view>
-        <view class="load-end" v-else-if="filteredPatientSummaries.length > 0">
-          已显示全部 {{ filteredPatientSummaries.length }} 人
+        <!-- 病患汇总分页器（默认 5 条/页，支持切换 5 / 10 / 20） -->
+        <view class="pagination-container" v-if="filteredPatientSummaries.length > 0">
+          <view class="page-size-selector">
+            <text class="page-size-label">每页:</text>
+            <text
+              :class="['page-size-chip', summaryPageSize === 5 ? 'active' : '']"
+              @tap="setSummaryPageSize(5)"
+            >5</text>
+            <text
+              :class="['page-size-chip', summaryPageSize === 10 ? 'active' : '']"
+              @tap="setSummaryPageSize(10)"
+            >10</text>
+            <text
+              :class="['page-size-chip', summaryPageSize === 20 ? 'active' : '']"
+              @tap="setSummaryPageSize(20)"
+            >20</text>
+          </view>
+          <view class="page-nav-group">
+            <button
+              class="page-nav-btn"
+              size="mini"
+              :disabled="summaryCurrentPage <= 1"
+              @tap="changeSummaryPage(-1)"
+            >上一页</button>
+            <text class="page-indicator">{{ summaryCurrentPage }} / {{ summaryTotalPages }}</text>
+            <button
+              class="page-nav-btn"
+              size="mini"
+              :disabled="summaryCurrentPage >= summaryTotalPages"
+              @tap="changeSummaryPage(1)"
+            >下一页</button>
+          </view>
         </view>
       </view>
 
@@ -563,7 +589,7 @@ const myPatientCount = computed(() => {
 
 // 平衡汇总快捷搜索与分页
 const summaryPatientKeyword = ref('')
-const summaryPageSize = ref(20) // 每次展示 20 人，超出用「加载更多」，不再翻页
+const summaryPageSize = ref(5) // 默认 5 条/页，支持切换 5 / 10 / 20
 const summaryCurrentPage = ref(1)
 
 // 出入量明细快捷搜索与分页
@@ -625,18 +651,11 @@ const summaryTotalPages = computed(() => {
   return Math.ceil(filteredPatientSummaries.value.length / summaryPageSize.value) || 1
 })
 
-// 累积展示：点「加载更多」只增加数量，不跳页
+// 标准分页展示（默认 5 条/页，支持切页与调整每页条数）
 const pagedPatientSummaries = computed(() => {
-  return filteredPatientSummaries.value.slice(0, summaryCurrentPage.value * summaryPageSize.value)
+  const start = (summaryCurrentPage.value - 1) * summaryPageSize.value
+  return filteredPatientSummaries.value.slice(start, start + summaryPageSize.value)
 })
-
-const hasMoreSummaries = computed(() => {
-  return filteredPatientSummaries.value.length > pagedPatientSummaries.value.length
-})
-
-function loadMoreSummary() {
-  summaryCurrentPage.value += 1
-}
 
 function statusText(p) {
   if (p.isUrineAlert) return '少尿'

@@ -134,7 +134,7 @@
     {
       "path": "pages/drug/library",
       "style": {
-        "navigationBarTitleText": "我的药品库",
+        "navigationBarTitleText": "药品库",
         "backgroundColor": "#f5f7fa"
       }
     },

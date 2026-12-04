@@ -3,17 +3,27 @@
     <!-- 病患基本信息卡 -->
     <view class="patient-header" v-if="patient">
       <view class="title-row">
-        <text class="bed-tag">{{ patient.bedNo }}</text>
-        <text class="name">{{ patient.patientName }}</text>
-        <text class="hospital-no">住院号: {{ patient.hospitalNo }}</text>
-        <text class="header-duty-tag duty" v-if="patient.isMyDuty">在管责任</text>
-        <text class="header-duty-tag readonly" v-else-if="userStore.isNurse && !userStore.isHeadNurse">仅查阅</text>
+        <view class="title-left">
+          <view class="bed-tag">{{ patient.bedNo }}</view>
+          <view class="patient-identity">
+            <text class="name">{{ patient.patientName }}</text>
+            <text class="hospital-no">住院号 {{ patient.hospitalNo || '-' }}</text>
+          </view>
+        </view>
+        <view class="header-duty-tag duty" v-if="patient.isMyDuty">
+          <text class="duty-dot"></text>
+          <text>在管责任</text>
+        </view>
+        <view class="header-duty-tag readonly" v-else-if="userStore.isNurse && !userStore.isHeadNurse">
+          <text class="duty-dot"></text>
+          <text>仅查阅</text>
+        </view>
       </view>
       <view class="detail-row">
-        <text>科室病区: {{ patient.wardName }}</text>
-        <text>责任护士: {{ patient.assignedNurseName || '暂未分配' }}</text>
+        <text>科室病区：{{ patient.wardName }}</text>
+        <text>责任护士：{{ patient.assignedNurseName || '暂未分配' }}</text>
       </view>
-      <view class="diag-text">诊断: {{ patient.diagnosis || '无' }}</view>
+      <view class="diag-text">诊断：{{ patient.diagnosis || '暂无诊断' }}</view>
 
       <view :class="['pulse-line', patient.isMissed ? 'warn' : '']">
         <text class="pulse-dot"></text>
@@ -225,18 +235,20 @@
         <text>ℹ️ 当前非您管辖负责床位，仅可查阅流水，无法录入</text>
       </view>
       <view class="btn-group-row">
-        <button 
+        <view 
           :class="['footer-btn', 'in-btn', canRecord ? '' : 'btn-disabled']" 
           @tap="handleGoRecord('intake')"
         >
-          + 记入量（口服/输液/鼻饲）
-        </button>
-        <button 
+          <text class="fb-main">+ 记入量</text>
+          <text class="fb-sub">口服 / 输液 / 鼻饲</text>
+        </view>
+        <view 
           :class="['footer-btn', 'out-btn', canRecord ? '' : 'btn-disabled']" 
           @tap="handleGoRecord('output')"
         >
-          + 记出量（尿量/大便/引流）
-        </button>
+          <text class="fb-main">+ 记出量</text>
+          <text class="fb-sub">尿量 / 大便 / 引流</text>
+        </view>
       </view>
     </view>
   </view>
@@ -658,46 +670,136 @@ onShow(() => {
 
 .patient-header {
   background: #ffffff;
-  border-radius: 16rpx;
-  padding: 24rpx;
-  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.05);
+  border-radius: 22rpx;
+  padding: 28rpx;
+  box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.05);
   margin-bottom: 20rpx;
 }
 
 .title-row {
   display: flex;
   align-items: center;
-  margin-bottom: 12rpx;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-bottom: 18rpx;
+}
+
+.title-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 18rpx;
 }
 
 .bed-tag {
-  background: #1677ff;
-  color: #fff;
-  font-weight: bold;
-  padding: 4rpx 14rpx;
-  border-radius: 8rpx;
-  font-size: 26rpx;
-  margin-right: 14rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  min-width: 96rpx;
+  min-height: 84rpx;
+  background: #edf4ff;
+  color: #1677ff;
+  font-weight: 700;
+  padding: 0 18rpx;
+  border-radius: 16rpx;
+  font-size: 30rpx;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.patient-identity {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6rpx;
 }
 
 .name {
-  font-size: 34rpx;
-  font-weight: bold;
-  color: #262626;
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #111827;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .hospital-no {
-  font-size: 24rpx;
-  color: #8c8c8c;
-  margin-left: 12rpx;
+  font-size: 25rpx;
+  color: #64748b;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-duty-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  flex-shrink: 0;
+  white-space: nowrap;
+  height: 48rpx;
+  padding: 0 18rpx;
+  border-radius: 12rpx;
+  font-size: 23rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.header-duty-tag .duty-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.header-duty-tag.duty {
+  background: #ecfdf3;
+  color: #15803d;
+  border: 1rpx solid #d1fae5;
+}
+
+.header-duty-tag.duty .duty-dot {
+  background: #22c55e;
+}
+
+.header-duty-tag.readonly {
+  background: #f3f4f6;
+  color: #6b7280;
+  border: 1rpx solid #e5e7eb;
+}
+
+.header-duty-tag.readonly .duty-dot {
+  background: #9ca3af;
 }
 
 .detail-row {
   display: flex;
   justify-content: space-between;
-  font-size: 24rpx;
-  color: #595959;
+  font-size: 25rpx;
+  color: #4b5563;
   margin-bottom: 8rpx;
+}
+
+.fb-main {
+  font-size: 28rpx;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.fb-sub {
+  font-size: 20rpx;
+  opacity: 0.9;
+  line-height: 1.2;
+  margin-top: 2rpx;
 }
 
 .code {
@@ -1171,9 +1273,14 @@ onShow(() => {
 
 .footer-btn {
   flex: 1;
-  font-size: 26rpx;
-  font-weight: bold;
-  border-radius: 40rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14rpx 16rpx;
+  border-radius: 44rpx;
+  text-align: center;
+  box-sizing: border-box;
 }
 
 .footer-btn.btn-disabled {
@@ -1190,25 +1297,6 @@ onShow(() => {
 .out-btn {
   background: #fa8c16;
   color: #ffffff;
-}
-
-.header-duty-tag {
-  font-size: 20rpx;
-  padding: 2rpx 12rpx;
-  border-radius: 6rpx;
-  font-weight: normal;
-}
-
-.header-duty-tag.duty {
-  background: #f6ffed;
-  color: #52c41a;
-  border: 1px solid #b7eb8f;
-}
-
-.header-duty-tag.readonly {
-  background: #f5f5f5;
-  color: #8c8c8c;
-  border: 1px solid #d9d9d9;
 }
 
 /* 临床智能预警高亮样式 (红底 / 黄底) */

@@ -87,7 +87,7 @@
 
       <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToDrugLibrary">
         <text class="m-icon">💊</text>
-        <text class="m-text">我的药品库</text>
+        <text class="m-text">药品库</text>
         <text class="m-sub">补液用药维护 / 规格核对</text>
         <text class="m-arrow">›</text>
       </view>
@@ -126,6 +126,91 @@
       </button>
     </view>
 
+    <!-- 临床出入量监测规范说明弹窗（结构化排版 + 重点红线颜色突出） -->
+    <view class="modal-mask" v-if="showGuideModal" @tap="showGuideModal = false">
+      <view class="guide-modal" @tap.stop>
+        <view class="guide-head">
+          <view class="guide-head-text">
+            <text class="guide-title">临床出入量监测规范</text>
+            <text class="guide-sub">24小时护理液体平衡管理标准</text>
+          </view>
+          <text class="guide-close" @tap="showGuideModal = false">✕</text>
+        </view>
+
+        <scroll-view scroll-y class="guide-body">
+          <!-- 1. 统计周期 -->
+          <view class="guide-block period-block">
+            <view class="gb-title">
+              <text class="gb-num blue">1</text>
+              <text>24小时护理统计周期</text>
+            </view>
+            <view class="gb-text">
+              每日统计严格遵循临床护理周期：<text class="hl-blue">当日 07:00 至 次日 07:00</text>（非自然日 00:00），确保早班交接汇总完整准确。
+            </view>
+          </view>
+
+          <!-- 2. 异常预警红线 -->
+          <view class="guide-block">
+            <view class="gb-title">
+              <text class="gb-num red">2</text>
+              <text>临床异常预警红线</text>
+            </view>
+            <view class="rule-list">
+              <view class="rule-item red">
+                <text class="rule-badge red">少尿预警</text>
+                <text class="rule-desc">24h 尿量 <text class="hl-red">＜ 400 ml</text>，系统自动标红警示</text>
+              </view>
+              <view class="rule-item red">
+                <text class="rule-badge red">失衡预警</text>
+                <text class="rule-desc">24h 净差值 <text class="hl-red">＞ 1000 ml</text>，提示液体负荷异常</text>
+              </view>
+              <view class="rule-item amber">
+                <text class="rule-badge amber">大额输液</text>
+                <text class="rule-desc">24h 静脉输液 <text class="hl-amber">＞ 3000 ml</text>，标黄重点关注</text>
+              </view>
+              <view class="rule-item orange">
+                <text class="rule-badge orange">漏记提醒</text>
+                <text class="rule-desc">在管监测患者超 <text class="hl-orange">4 小时</text> 未记录，工作台置顶提醒</text>
+              </view>
+            </view>
+          </view>
+
+          <!-- 3. 记录内容与口径 -->
+          <view class="guide-block">
+            <view class="gb-title">
+              <text class="gb-num teal">3</text>
+              <text>记录口径与留痕要求</text>
+            </view>
+            <view class="gb-item">
+              <text class="gb-tag in">入量</text>
+              <text class="gb-item-txt">含口服（饮水、汤、粥等含水食物）、静脉输液/维持液、鼻饲量，统一折算为 <text class="hl-strong">ml</text>。</text>
+            </view>
+            <view class="gb-item">
+              <text class="gb-tag out">出量</text>
+              <text class="gb-item-txt">含尿量、大便（稀便/水样便估量）、胃肠减压及各类引流液，须准确标注 <text class="hl-strong">颜色与性状</text>。</text>
+            </view>
+          </view>
+
+          <!-- 4. 角色职责与交接闭环 -->
+          <view class="guide-block">
+            <view class="gb-title">
+              <text class="gb-num indigo">4</text>
+              <text>角色分工与交班闭环</text>
+            </view>
+            <view class="role-desc-list">
+              <view class="rd-line"><text class="rd-role">护士长：</text>统筹病区床位与排班，全科异常监管与归档核签。</view>
+              <view class="rd-line"><text class="rd-role">责任护士：</text>认领当班床位，床旁录入/核对患者自录数据；交班统一在<text class="hl-blue">电子活页交班本</text>提交，由指定接班人<text class="hl-blue">手写签名</text>自动移交床位。</view>
+              <view class="rd-line"><text class="rd-role">在院患者：</text>可随时自助补记饮水与排泄，误录可一键反馈护士核对驳回。</view>
+            </view>
+          </view>
+        </scroll-view>
+
+        <view class="guide-foot">
+          <button class="guide-ok-btn" @tap="showGuideModal = false">我已了解</button>
+        </view>
+      </view>
+    </view>
+
     <!-- 服务器地址设置（现场临时切内网用，不影响正式配置） -->
     <view class="modal-mask" v-if="showServerModal" @tap="showServerModal = false">
       <view class="server-modal" @tap.stop>
@@ -160,6 +245,7 @@ import PatientCreateModal from '../../components/PatientCreateModal.vue'
 const userStore = useUserStore()
 
 const appVersion = APP_VERSION
+const showGuideModal = ref(false)
 const showServerModal = ref(false)
 const serverInput = ref(getBaseUrl())
 const pendingCount = ref(queueCount())
@@ -353,11 +439,7 @@ function handleUnbind() {
 }
 
 function showHelpModal() {
-  uni.showModal({
-    title: '临床出入量规范说明',
-    content: '1. 护士长：统一管理科室病房与床位，为病患分配责任护士。\n2. 责任护士：严格监测被分配床位患者的每日摄入量与排出量。\n3. 在院患者：可随时补充报送饮水、饮食及排泄量。\n4. 统计周期严格遵循自然日（00:00:00 - 23:59:59）。',
-    showCancel: false
-  })
+  showGuideModal.value = true
 }
 
 onShow(() => {
@@ -937,5 +1019,256 @@ onShow(() => {
 .p-btn.confirm {
   background: #1677ff;
   color: #ffffff;
+}
+
+/* 临床出入量监测规范精装弹窗 */
+.guide-modal {
+  width: 90%;
+  max-width: 680rpx;
+  max-height: 82vh;
+  background: #ffffff;
+  border-radius: 24rpx;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 18rpx 48rpx rgba(15, 23, 42, 0.24);
+}
+
+.guide-head {
+  background: linear-gradient(135deg, #1677ff 0%, #3b82f6 100%);
+  padding: 28rpx 28rpx 24rpx;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  color: #ffffff;
+}
+
+.guide-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.guide-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  letter-spacing: 1rpx;
+}
+
+.guide-sub {
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.guide-close {
+  font-size: 32rpx;
+  color: rgba(255, 255, 255, 0.9);
+  padding: 4rpx 8rpx;
+  line-height: 1;
+}
+
+.guide-body {
+  flex: 1;
+  max-height: 58vh;
+  padding: 24rpx;
+  box-sizing: border-box;
+  background: #f8fafc;
+}
+
+.guide-block {
+  background: #ffffff;
+  border: 1rpx solid #eef2f6;
+  border-radius: 18rpx;
+  padding: 20rpx 22rpx;
+  margin-bottom: 18rpx;
+}
+
+.guide-block.period-block {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.gb-title {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 14rpx;
+}
+
+.gb-num {
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.gb-num.blue { background: #1677ff; }
+.gb-num.red { background: #ef4444; }
+.gb-num.teal { background: #0d9488; }
+.gb-num.indigo { background: #4f46e5; }
+
+.gb-text {
+  font-size: 25rpx;
+  color: #334155;
+  line-height: 1.6;
+}
+
+.hl-blue {
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.hl-red {
+  color: #dc2626;
+  font-weight: 700;
+}
+
+.hl-amber {
+  color: #b45309;
+  font-weight: 700;
+}
+
+.hl-orange {
+  color: #c2410c;
+  font-weight: 700;
+}
+
+.hl-strong {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.rule-item {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 12rpx 14rpx;
+  border-radius: 12rpx;
+}
+
+.rule-item.red {
+  background: #fef2f2;
+  border: 1rpx solid #fecaca;
+}
+
+.rule-item.amber {
+  background: #fffbeb;
+  border: 1rpx solid #fde68a;
+}
+
+.rule-item.orange {
+  background: #fff7ed;
+  border: 1rpx solid #fed7aa;
+}
+
+.rule-badge {
+  flex-shrink: 0;
+  font-size: 21rpx;
+  font-weight: 700;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  color: #ffffff;
+}
+
+.rule-badge.red { background: #dc2626; }
+.rule-badge.amber { background: #d97706; }
+.rule-badge.orange { background: #ea580c; }
+
+.rule-desc {
+  flex: 1;
+  font-size: 24rpx;
+  color: #334155;
+  line-height: 1.45;
+}
+
+.gb-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+  margin-bottom: 12rpx;
+}
+
+.gb-item:last-child {
+  margin-bottom: 0;
+}
+
+.gb-tag {
+  flex-shrink: 0;
+  font-size: 21rpx;
+  font-weight: 700;
+  padding: 4rpx 14rpx;
+  border-radius: 8rpx;
+  margin-top: 2rpx;
+}
+
+.gb-tag.in {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.gb-tag.out {
+  background: #fef2f2;
+  color: #c94a4a;
+}
+
+.gb-item-txt {
+  flex: 1;
+  font-size: 24rpx;
+  color: #475569;
+  line-height: 1.55;
+}
+
+.role-desc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.rd-line {
+  font-size: 24rpx;
+  color: #475569;
+  line-height: 1.55;
+}
+
+.rd-role {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.guide-foot {
+  padding: 18rpx 28rpx 24rpx;
+  background: #ffffff;
+  border-top: 1rpx solid #f1f5f9;
+}
+
+.guide-ok-btn {
+  width: 100%;
+  height: 82rpx;
+  line-height: 82rpx;
+  background: linear-gradient(135deg, #1677ff 0%, #3b82f6 100%);
+  color: #ffffff;
+  font-size: 30rpx;
+  font-weight: 600;
+  border-radius: 41rpx;
+  border: none;
+}
+
+.guide-ok-btn::after {
+  border: none;
 }
 </style>
