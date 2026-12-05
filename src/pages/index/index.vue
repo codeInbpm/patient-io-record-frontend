@@ -372,7 +372,7 @@
       @retry="reloadCurrentWard"
     />
 
-    <view :class="['patient-list', pagerVisible ? 'with-rail' : '']" v-else>
+    <view class="patient-list" v-else>
       <view 
         class="patient-card" 
         v-for="p in pagedPatients" 
@@ -523,7 +523,11 @@
     </view>
 
     <!-- 右侧悬浮分页：只在多页时出现，固定视口居中，翻页不用滚到底；可收起成贴边窄条 -->
-    <view :class="['page-rail', railCollapsed ? 'rail-collapsed' : '']" v-if="pagerVisible">
+    <view
+      :class="['page-rail', railCollapsed ? 'rail-collapsed' : '', railAwake ? 'rail-awake' : '']"
+      v-if="pagerVisible"
+      @touchstart="wakeRail"
+    >
       <block v-if="!railCollapsed">
         <view class="rail-fold" hover-class="rail-fold-hover" @tap="collapseRail">
           <text class="rail-fold-icon"></text>
@@ -1085,6 +1089,20 @@ const currentPage = ref(1)
 
 // 分页轨道收起态 / 回到顶部：只跟滚动位置有关，不写存储（换人换班不继承）
 const railCollapsed = ref(false)
+// 幽灵态/唤醒态：平时面板全透明只留数字，指针悬停或手指按下才现出白底卡片
+// 小程序没有 hover，靠 touchstart 唤醒 + 2.6s 后自行熄灭；H5 另用 :hover 兜底
+const railAwake = ref(false)
+let railAwakeTimer = null
+
+function wakeRail() {
+  railAwake.value = true
+  if (railAwakeTimer) clearTimeout(railAwakeTimer)
+  railAwakeTimer = setTimeout(() => {
+    railAwake.value = false
+    railAwakeTimer = null
+  }, 2600)
+}
+
 // 回到顶部用 420/360 两个阈值做滞回，避免正好停在临界点时长按抖动、按钮闪
 const showBackTop = ref(false)
 let lastScrollTop = 0
@@ -2073,6 +2091,10 @@ onHide(() => {
 
 onUnload(() => {
   stopCorrectionPolling()
+  if (railAwakeTimer) {
+    clearTimeout(railAwakeTimer)
+    railAwakeTimer = null
+  }
 })
 
 onPullDownRefresh(async () => {
@@ -2731,35 +2753,75 @@ onPullDownRefresh(async () => {
 }
 
 /* ===== 右侧悬浮分页轨道 ===== */
+/* 常态幽灵态：拆掉白底/描边/投影，只留内容浮在页面上，不压住病历文字 */
 .page-rail {
   position: fixed;
   right: 8rpx;
   top: 50%;
   transform: translateY(-50%);
-  width: 84rpx;
-  padding: 8rpx 0 6rpx 0;
+  width: 68rpx;
+  padding: 6rpx 0 4rpx 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  background: rgba(255, 255, 255, 0.97);
-  border: 1rpx solid #e6ecf5;
+  background: rgba(255, 255, 255, 0);
+  border: 1rpx solid rgba(230, 236, 245, 0);
   border-radius: 42rpx;
-  box-shadow: 0 8rpx 28rpx rgba(15, 23, 42, 0.14);
+  box-shadow: 0 8rpx 28rpx rgba(15, 23, 42, 0);
+  opacity: 0.6;
   z-index: 90;
+  transition: opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
-/* 收起态：贴右窄条，仍留 8rpx 缝，和展开态同一套白底细边 */
+/* 唤醒态：手指按下（小程序）/ 指针悬停（H5），恢复现在的白底卡片观感 */
+.page-rail.rail-awake {
+  background: rgba(255, 255, 255, 0.97);
+  border-color: #e6ecf5;
+  box-shadow: 0 8rpx 28rpx rgba(15, 23, 42, 0.14);
+  opacity: 1;
+}
+
+/* #ifdef H5 */
+.page-rail:hover {
+  background: rgba(255, 255, 255, 0.97);
+  border-color: #e6ecf5;
+  box-shadow: 0 8rpx 28rpx rgba(15, 23, 42, 0.14);
+  opacity: 1;
+}
+/* #endif */
+
+/* 收起态：贴右窄条，仍留 8rpx 缝；幽灵态只留一层淡白，保住「这里能点」的可见度 */
 .page-rail.rail-collapsed {
   right: 6rpx;
   width: 56rpx;
   padding: 14rpx 0;
   border-radius: 28rpx;
-  box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.5);
+  border-color: rgba(230, 236, 245, 0.7);
+  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.06);
+  opacity: 0.78;
 }
+
+.page-rail.rail-collapsed.rail-awake {
+  background: rgba(255, 255, 255, 0.97);
+  border-color: #e6ecf5;
+  box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.12);
+  opacity: 1;
+}
+
+/* #ifdef H5 */
+.page-rail.rail-collapsed:hover {
+  background: rgba(255, 255, 255, 0.97);
+  border-color: #e6ecf5;
+  box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.12);
+  opacity: 1;
+}
+/* #endif */
 
 /* 收起手柄：贴在轨道顶端，箭头朝右表示「往右收」 */
 .rail-fold {
-  width: 84rpx;
+  width: 68rpx;
   height: 44rpx;
   border-radius: 41rpx 41rpx 0 0;
   border-bottom: 1rpx solid #f2f6fb;
@@ -2821,9 +2883,9 @@ onPullDownRefresh(async () => {
 }
 
 .rail-btn {
-  width: 68rpx;
-  height: 68rpx;
-  border-radius: 34rpx;
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 28rpx;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2859,7 +2921,7 @@ onPullDownRefresh(async () => {
 }
 
 .rail-divider {
-  width: 44rpx;
+  width: 36rpx;
   height: 1rpx;
   background: #eef2f8;
   margin: 4rpx 0;
@@ -2869,8 +2931,8 @@ onPullDownRefresh(async () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 6rpx 12rpx 4rpx 12rpx;
-  border-radius: 20rpx;
+  padding: 5rpx 4rpx 3rpx 4rpx;
+  border-radius: 18rpx;
 }
 
 .rail-size-num {
@@ -2888,11 +2950,11 @@ onPullDownRefresh(async () => {
 /* ===== 回到顶部 ===== */
 .back-top {
   position: fixed;
-  right: 24rpx;
+  right: 8rpx;
   bottom: calc(128rpx + env(safe-area-inset-bottom));
-  width: 88rpx;
-  height: 88rpx;
-  border-radius: 44rpx;
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 36rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2937,15 +2999,13 @@ onPullDownRefresh(async () => {
   gap: 20rpx;
 }
 
-/* 分页轨道占住右侧一条竖槽，卡片不钻到轨道底下 */
-.patient-list.with-rail {
-  padding-right: 96rpx;
-}
+/* 轨道改为遮盖：不再给列表留右槽，卡片用满宽度，轨道浮在卡片上方 */
 
 .patient-card {
   background: #ffffff;
   border-radius: 24rpx;
-  padding: 28rpx;
+  /* 右侧 48rpx 是留给悬浮轨道的安全区：卡片用满宽度，只让内容不去贴轨道 */
+  padding: 28rpx 48rpx 28rpx 28rpx;
   box-shadow: 0 6rpx 24rpx rgba(15, 23, 42, 0.05);
   border: 1rpx solid #f1f5f9;
 }
