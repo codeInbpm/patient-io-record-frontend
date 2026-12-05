@@ -96,6 +96,40 @@
           </view>
         </view>
 
+        <!-- 5.1 一级护理附加状态（仅选择一级护理时显示） -->
+        <view class="pcm-level1 mt-16" v-if="isLevel1Nursing">
+          <view class="pcm-level1-head">
+            <view class="pcm-level1-title">
+              <view class="pcm-level1-mark"></view>
+              <text>一级护理附加状态</text>
+            </view>
+            <text class="pcm-level1-tip">按医嘱设置</text>
+          </view>
+
+          <view class="pcm-level1-list">
+            <!-- 心电监测：独立开关 -->
+            <view class="pcm-flag">
+              <text class="pcm-flag-name">心电监测</text>
+              <view :class="['pcm-seg', 'pcm-seg-2', form.ecgMonitoring === 1 ? 'pos-2' : 'pos-1']">
+                <view :class="['pcm-seg-thumb', form.ecgMonitoring === 1 ? 'tone-info' : '']"></view>
+                <view :class="['pcm-seg-opt', form.ecgMonitoring === 0 ? 'is-on' : '']" @tap="form.ecgMonitoring = 0">否</view>
+                <view :class="['pcm-seg-opt', form.ecgMonitoring === 1 ? 'is-on tone-info' : '']" @tap="form.ecgMonitoring = 1">是</view>
+              </view>
+            </view>
+
+            <!-- 病情状态：告病重 / 告病危 互斥，合并为一组单选 -->
+            <view class="pcm-flag">
+              <text class="pcm-flag-name">病情状态</text>
+              <view :class="['pcm-seg', 'pcm-seg-3', severityPosClass]">
+                <view :class="['pcm-seg-thumb', severityThumbTone]"></view>
+                <view :class="['pcm-seg-opt', severity === 'NONE' ? 'is-on' : '']" @tap="setSeverity('NONE')">无</view>
+                <view :class="['pcm-seg-opt', severity === 'SERIOUS' ? 'is-on tone-warn' : '']" @tap="setSeverity('SERIOUS')">告病重</view>
+                <view :class="['pcm-seg-opt', severity === 'CRITICAL' ? 'is-on tone-danger' : '']" @tap="setSeverity('CRITICAL')">告病危</view>
+              </view>
+            </view>
+          </view>
+        </view>
+
         <!-- 6. 留置管路 -->
         <view class="pcm-group mt-16">
           <text class="pcm-label">留置管路</text>
@@ -108,6 +142,14 @@
             >
               <text>{{ selectedTubes.includes(t.value) ? '✓ ' : '' }}{{ t.label }}</text>
             </view>
+          </view>
+          <view class="pcm-custom-tube-wrap">
+            <input
+              class="pcm-input"
+              v-model="customTubeInput"
+              placeholder="其他管路，可手动输入（多个用逗号或顿号分隔）"
+              maxlength="60"
+            />
           </view>
         </view>
 
@@ -154,6 +196,7 @@ const wardList = ref([])
 const availableBeds = ref([])
 const selectedBed = ref(null)
 const selectedTubes = ref([])
+const customTubeInput = ref('')
 const saving = ref(false)
 
 const patientTypeOptions = [
@@ -189,6 +232,9 @@ const form = ref({
   wardId: null,
   bedId: null,
   nursingLevel: 'LEVEL_2',
+  ecgMonitoring: 0,
+  seriouslyIll: 0,
+  criticallyIll: 0,
   needIoRecordBool: true,
   admissionDate: formatDate(),
   diagnosis: ''
@@ -200,6 +246,20 @@ const admissionTypeIndex = computed(() => Math.max(0, admissionTypeOptions.findI
 const currentAdmissionTypeLabel = computed(() => admissionTypeOptions[admissionTypeIndex.value]?.label || '平诊')
 const nursingLevelIndex = computed(() => Math.max(0, nursingLevelOptions.findIndex(o => o.value === form.value.nursingLevel)))
 const currentNursingLevelLabel = computed(() => nursingLevelOptions[nursingLevelIndex.value]?.label || '二级护理')
+const isLevel1Nursing = computed(() => form.value.nursingLevel === 'LEVEL_1')
+
+// 告病重 / 告病危 为互斥状态，界面上合并为一组单选，提交时仍还原为两个字段
+const severity = computed(() => {
+  if (form.value.criticallyIll === 1) return 'CRITICAL'
+  if (form.value.seriouslyIll === 1) return 'SERIOUS'
+  return 'NONE'
+})
+const severityPosClass = computed(() => ({ NONE: 'pos-1', SERIOUS: 'pos-2', CRITICAL: 'pos-3' }[severity.value]))
+const severityThumbTone = computed(() => ({ NONE: '', SERIOUS: 'tone-warn', CRITICAL: 'tone-danger' }[severity.value]))
+function setSeverity(val) {
+  form.value.seriouslyIll = val === 'SERIOUS' ? 1 : 0
+  form.value.criticallyIll = val === 'CRITICAL' ? 1 : 0
+}
 const currentWardPickerIndex = computed(() => Math.max(0, wardList.value.findIndex(w => String(w.id) === String(form.value.wardId))))
 const currentWardPickerLabel = computed(() => wardList.value[currentWardPickerIndex.value]?.wardName || '选择病区')
 const currentBedPickerIndex = computed(() => Math.max(0, availableBeds.value.findIndex(b => String(b.id) === String(form.value.bedId))))
@@ -226,11 +286,15 @@ watch(() => props.visible, async (open) => {
     wardId: initialWardId,
     bedId: null,
     nursingLevel: 'LEVEL_2',
+    ecgMonitoring: 0,
+    seriouslyIll: 0,
+    criticallyIll: 0,
     needIoRecordBool: true,
     admissionDate: formatDate(),
     diagnosis: ''
   }
   selectedTubes.value = []
+  customTubeInput.value = ''
   if (initialWardId) {
     await loadAvailableBeds(initialWardId)
   }
@@ -260,7 +324,13 @@ function onAdmissionTypePick(e) {
   form.value.admissionType = admissionTypeOptions[e.detail.value].value
 }
 function onNursingLevelPick(e) {
-  form.value.nursingLevel = nursingLevelOptions[e.detail.value].value
+  const nextLevel = nursingLevelOptions[e.detail.value].value
+  form.value.nursingLevel = nextLevel
+  if (nextLevel !== 'LEVEL_1') {
+    form.value.ecgMonitoring = 0
+    form.value.seriouslyIll = 0
+    form.value.criticallyIll = 0
+  }
 }
 async function onFormWardPick(e) {
   const w = wardList.value[e.detail.value]
@@ -279,6 +349,26 @@ function toggleTube(val) {
   else selectedTubes.value.push(val)
 }
 
+function buildDrainageTubes() {
+  const result = [...selectedTubes.value]
+  const rawCustom = (customTubeInput.value || '').trim()
+  if (rawCustom) {
+    const labelToValue = new Map(drainageTubeOptions.map(o => [o.label, o.value]))
+    const valueSet = new Set(drainageTubeOptions.map(o => o.value))
+    rawCustom
+      .split(/[,，、]+/)
+      .map(s => s.trim())
+      .filter(Boolean)
+      .forEach(item => {
+        const mapped = labelToValue.get(item) || (valueSet.has(item.toUpperCase()) ? item.toUpperCase() : item)
+        if (!result.includes(mapped)) {
+          result.push(mapped)
+        }
+      })
+  }
+  return result.join(',')
+}
+
 async function handleSave() {
   if (!form.value.hospitalNo.trim()) {
     uni.showToast({ title: '请输入住院号', icon: 'none' })
@@ -290,6 +380,11 @@ async function handleSave() {
   }
   if (!form.value.wardId || !form.value.bedId) {
     uni.showToast({ title: '请选择病区与空床位', icon: 'none' })
+    return
+  }
+  const drainageTubesStr = buildDrainageTubes()
+  if (drainageTubesStr.length > 128) {
+    uni.showToast({ title: '留置管路内容过长，请精简', icon: 'none' })
     return
   }
   saving.value = true
@@ -304,8 +399,11 @@ async function handleSave() {
       wardId: form.value.wardId,
       bedId: form.value.bedId,
       nursingLevel: form.value.nursingLevel,
+      ecgMonitoring: isLevel1Nursing.value ? form.value.ecgMonitoring : 0,
+      seriouslyIll: isLevel1Nursing.value ? form.value.seriouslyIll : 0,
+      criticallyIll: isLevel1Nursing.value ? form.value.criticallyIll : 0,
       needIoRecord: form.value.needIoRecordBool ? 1 : 0,
-      drainageTubes: selectedTubes.value.join(','),
+      drainageTubes: drainageTubesStr,
       admissionDate: form.value.admissionDate,
       diagnosis: (form.value.diagnosis || '').trim()
     })
@@ -392,6 +490,110 @@ async function handleSave() {
   background: #f5f5f5; border: 1rpx solid #d9d9d9; color: #595959;
 }
 .pcm-tube-chip.active { background: #e6f4ff; border-color: #1677ff; color: #1677ff; font-weight: bold; }
+.pcm-custom-tube-wrap { margin-top: 14rpx; }
+.pcm-level1 {
+  padding: 20rpx 20rpx 22rpx;
+  background: linear-gradient(180deg, #f5f9ff 0%, #f9fbfe 100%);
+  border: 1rpx solid #e8effc;
+  border-radius: 16rpx;
+  animation: pcmLevel1In 0.22s ease-out;
+}
+@keyframes pcmLevel1In {
+  from { opacity: 0; transform: translateY(-10rpx); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pcm-level1-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+.pcm-level1-title {
+  display: flex;
+  align-items: center;
+  font-size: 25rpx;
+  font-weight: bold;
+  color: #1f2329;
+}
+.pcm-level1-mark {
+  width: 6rpx;
+  height: 26rpx;
+  margin-right: 12rpx;
+  border-radius: 3rpx;
+  background: linear-gradient(180deg, #4d9bff 0%, #1677ff 100%);
+}
+.pcm-level1-tip { font-size: 21rpx; color: #8fa4bf; }
+.pcm-level1-list { display: flex; flex-direction: column; gap: 12rpx; }
+.pcm-flag {
+  height: 92rpx;
+  padding: 0 16rpx 0 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff;
+  border: 1rpx solid #eaeff7;
+  border-radius: 12rpx;
+}
+.pcm-flag-name { font-size: 26rpx; font-weight: 500; color: #1f2329; }
+
+/* 分段选择器：滑块 + 语义色 */
+.pcm-seg {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  height: 64rpx;
+  padding: 6rpx;
+  border-radius: 32rpx;
+  background: #eef1f6;
+}
+.pcm-seg-2 { width: 180rpx; }
+.pcm-seg-3 { width: 330rpx; }
+.pcm-seg-thumb {
+  position: absolute;
+  left: 6rpx;
+  top: 6rpx;
+  height: 52rpx;
+  border-radius: 26rpx;
+  background: #ffffff;
+  border: 1rpx solid transparent;
+  box-shadow: 0 1rpx 4rpx rgba(23, 43, 77, 0.12);
+  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.18s, border-color 0.18s;
+}
+.pcm-seg-2 .pcm-seg-thumb { width: 84rpx; }
+.pcm-seg-3 .pcm-seg-thumb { width: 106rpx; }
+.pos-2 .pcm-seg-thumb { transform: translateX(100%); }
+.pos-3 .pcm-seg-thumb { transform: translateX(200%); }
+.pcm-seg-thumb.tone-info {
+  background: #e8f1ff;
+  border-color: #b9d6ff;
+  box-shadow: 0 1rpx 3rpx rgba(22, 119, 255, 0.14);
+}
+.pcm-seg-thumb.tone-warn {
+  background: #fff4e6;
+  border-color: #ffd591;
+  box-shadow: 0 1rpx 3rpx rgba(250, 140, 22, 0.14);
+}
+.pcm-seg-thumb.tone-danger {
+  background: #fff1f0;
+  border-color: #ffb3b3;
+  box-shadow: 0 1rpx 3rpx rgba(255, 77, 79, 0.16);
+}
+.pcm-seg-opt {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  height: 52rpx;
+  line-height: 52rpx;
+  text-align: center;
+  font-size: 23rpx;
+  color: #6b7280;
+  transition: color 0.18s;
+}
+.pcm-seg-opt.is-on { font-weight: bold; color: #1f2329; }
+.pcm-seg-opt.is-on.tone-info { color: #1677ff; }
+.pcm-seg-opt.is-on.tone-warn { color: #d46b08; }
+.pcm-seg-opt.is-on.tone-danger { color: #cf1322; }
 .pcm-textarea {
   width: 100%; height: 140rpx; padding: 16rpx;
   background: #fafafa; border: 1rpx solid #d9d9d9; border-radius: 10rpx;

@@ -219,6 +219,145 @@
       </view>
     </view>
 
+    <!-- 检索：先按人找（姓名/床号/住院号），再按临床条件收窄 -->
+    <view class="filter-bar">
+      <view class="search-box">
+        <text class="search-icon">🔍</text>
+        <input
+          class="search-input"
+          v-model="keyword"
+          type="text"
+          confirm-type="search"
+          placeholder="搜索姓名 / 床号 / 住院号"
+          placeholder-class="search-ph"
+        />
+        <view class="search-clear" v-if="keyword" @tap="keyword = ''">
+          <text>✕</text>
+        </view>
+      </view>
+      <view
+        :class="['filter-entry', (filterPanelOpen || activeFilterCount > 0) ? 'active' : '']"
+        hover-class="filter-entry-hover"
+        @tap="filterPanelOpen = !filterPanelOpen"
+      >
+        <text class="fe-text">筛选</text>
+        <text class="fe-badge" v-if="activeFilterCount > 0">{{ activeFilterCount }}</text>
+        <text class="fe-caret">{{ filterPanelOpen ? '▲' : '▼' }}</text>
+      </view>
+    </view>
+
+    <!-- 已选条件摘要：面板收起时仍能一眼看出列表为什么变短，单个条件可撤 -->
+    <view class="active-filters" v-if="!filterPanelOpen && activeFilterChips.length > 0">
+      <view
+        class="af-chip"
+        v-for="c in activeFilterChips"
+        :key="c.key"
+        hover-class="af-chip-hover"
+        @tap="clearFilter(c.key)"
+      >
+        <text>{{ c.text }}</text>
+        <text class="af-x">✕</text>
+      </view>
+      <text class="af-reset" @tap="resetFilters">清空</text>
+    </view>
+
+    <!-- 筛选面板 -->
+    <view class="filter-panel" v-if="filterPanelOpen">
+      <view class="fp-group">
+        <view class="fp-head">
+          <text class="fp-title">出入量范围</text>
+          <text class="fp-hint">今日累计 · 单选</text>
+        </view>
+        <view class="fp-chips">
+          <view
+            v-for="o in ioRangeOptions"
+            :key="o.value"
+            :class="['fp-chip', filters.ioRange === o.value ? 'on' : '']"
+            hover-class="fp-chip-hover"
+            @tap="setIoRange(o.value)"
+          >
+            <text>{{ o.label }}</text>
+            <text class="fp-num" v-if="o.value === 'NONE_RECORD' && noRecordCount > 0">{{ noRecordCount }}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="fp-group">
+        <view class="fp-head">
+          <text class="fp-title">护理级别</text>
+          <text class="fp-hint">选一级后可加附加状态</text>
+        </view>
+        <view class="fp-chips">
+          <view
+            v-for="o in nursingFilterOptions"
+            :key="o.value"
+            :class="['fp-chip', 'fp-chip--even', filters.nursingLevel === o.value ? 'on' : '']"
+            hover-class="fp-chip-hover"
+            @tap="setNursingFilter(o.value)"
+          >{{ o.label }}</view>
+        </view>
+        <!-- 附加状态只属于一级护理（后端字段仅对 LEVEL_1 生效），所以做成下钻而不是平铺 -->
+        <view class="fp-sub" v-if="filters.nursingLevel === 'LEVEL_1'">
+          <text class="fp-sub-title">一级护理附加状态 · 单选</text>
+          <view class="fp-chips">
+            <view
+              v-for="o in careFlagOptions"
+              :key="o.value"
+              :class="['fp-chip', filters.careFlag === o.value ? 'on' : '', filters.careFlag === o.value ? o.tone : '']"
+              hover-class="fp-chip-hover"
+              @tap="setCareFlag(o.value)"
+            >{{ o.label }}</view>
+          </view>
+        </view>
+      </view>
+
+      <view class="fp-group fp-group--last">
+        <view class="fp-head">
+          <text class="fp-title">责任护士</text>
+          <text class="fp-hint">{{ filters.nurseNames.length ? `已选 ${filters.nurseNames.length} 人` : '可多选' }}</text>
+        </view>
+        <view class="fp-nurses" v-if="wardNurseChips.length > 0 || unassignedCount > 0">
+          <view
+            v-for="n in wardNurseChips"
+            :key="n.name"
+            :class="['fp-chip', filters.nurseNames.includes(n.name) ? 'on' : '']"
+            hover-class="fp-chip-hover"
+            @tap="toggleNurse(n.name)"
+          >
+            <text>{{ n.name }}</text>
+            <text class="fp-num">{{ n.count }}</text>
+          </view>
+          <view
+            :class="['fp-chip', filters.nurseNames.includes(UNASSIGNED_NURSE) ? 'on' : '']"
+            hover-class="fp-chip-hover"
+            @tap="toggleNurse(UNASSIGNED_NURSE)"
+          >
+            <text>未分配</text>
+            <text class="fp-num" v-if="unassignedCount > 0">{{ unassignedCount }}</text>
+          </view>
+        </view>
+        <text class="fp-empty" v-else>暂无可筛选的责任护士</text>
+      </view>
+
+      <view class="fp-foot">
+        <view class="fp-btn ghost" hover-class="fp-btn-hover" @tap="resetFilters">重置</view>
+        <view class="fp-btn primary" hover-class="fp-btn-primary-hover" @tap="filterPanelOpen = false">
+          查看 {{ filteredPatients.length }} 位患者
+        </view>
+      </view>
+    </view>
+
+    <!-- 结果行：筛选后人数 / 病区总人数，避免护士以为病人少了 -->
+    <view class="result-line" v-if="loadState === 'ready' && patientList.length > 0">
+      <text class="result-main" v-if="hasAnyFilter">
+        筛选后 <text class="result-num">{{ filteredPatients.length }}</text> 人
+      </text>
+      <text class="result-main" v-else>共 <text class="result-num">{{ filteredPatients.length }}</text> 人</text>
+      <text class="result-sub" v-if="hasAnyFilter">全部 {{ patientList.length }} 人</text>
+    </view>
+
+    <view id="list-anchor"></view>
+
     <!-- 病人列表：加载 / 失败 / 空 三态区分，避免把断网显示成「没有病人」 -->
     <StateView
       v-if="loadState === 'loading'"
@@ -233,10 +372,10 @@
       @retry="reloadCurrentWard"
     />
 
-    <view class="patient-list" v-else>
+    <view :class="['patient-list', pagerVisible ? 'with-rail' : '']" v-else>
       <view 
         class="patient-card" 
-        v-for="p in displayPatientList" 
+        v-for="p in pagedPatients" 
         :key="p.id"
         @tap="goToDetail(p.id)"
       >
@@ -288,6 +427,16 @@
         </view>
 
         <view class="diag-line">诊断：{{ p.diagnosis || '暂无诊断' }}</view>
+
+        <!-- 一级护理附加状态：只对开了监护/病重/病危的患者显示，普通卡片不增加行高 -->
+        <view
+          class="care-tags"
+          v-if="p.nursingLevel === 'LEVEL_1' && (p.ecgMonitoring === 1 || p.seriouslyIll === 1 || p.criticallyIll === 1)"
+        >
+          <text class="care-tag critical" v-if="p.criticallyIll === 1">告病危</text>
+          <text class="care-tag serious" v-else-if="p.seriouslyIll === 1">告病重</text>
+          <text class="care-tag ecg" v-if="p.ecgMonitoring === 1">心电监测</text>
+        </view>
 
         <!-- 顶部黄色箭头临床警示条（清爽紧凑，仅上方给出警示） -->
         <view class="patient-alert-banner" v-if="p.isAbnormal">
@@ -341,7 +490,14 @@
       </view>
 
       <view class="empty-tip" v-if="displayPatientList.length === 0">
-        <view class="empty-alert-box" v-if="patientFilterScope === 'abnormal'">
+        <!-- 有筛选条件时先说「没匹配」而不是「没病人」，否则护士会以为病区空了 -->
+        <view class="empty-alert-box" v-if="hasAnyFilter && patientList.length > 0">
+          <text class="empty-alert-icon">🔍</text>
+          <text class="empty-alert-title">当前条件下没有患者</text>
+          <text class="empty-alert-desc">{{ activeFilterText }}</text>
+          <button class="m-btn small primary back-all-btn" @tap="resetFilters">清除筛选条件</button>
+        </view>
+        <view class="empty-alert-box" v-else-if="patientFilterScope === 'abnormal'">
           <text class="empty-alert-icon">🎉</text>
           <text class="empty-alert-title">当前病区暂无异常预警病患</text>
           <text class="empty-alert-desc">24小时少尿(＜400ml)、差值过大(＞1000ml)与高容量输液(＞3000ml)指标均处于安全范围</text>
@@ -364,6 +520,51 @@
           <button class="m-btn small outline empty-claim-btn" @tap="openAddPatientModal">＋ 建档录入病人</button>
         </view>
       </view>
+    </view>
+
+    <!-- 右侧悬浮分页：只在多页时出现，固定视口居中，翻页不用滚到底；可收起成贴边窄条 -->
+    <view :class="['page-rail', railCollapsed ? 'rail-collapsed' : '']" v-if="pagerVisible">
+      <block v-if="!railCollapsed">
+        <view class="rail-fold" hover-class="rail-fold-hover" @tap="collapseRail">
+          <text class="rail-fold-icon"></text>
+        </view>
+        <view
+          :class="['rail-btn', currentPage <= 1 ? 'disabled' : '']"
+          hover-class="rail-btn-hover"
+          @tap="goPrevPage"
+        >
+          <text>▲</text>
+        </view>
+        <view class="rail-page">
+          <text class="rail-cur">{{ currentPage }}</text>
+          <text class="rail-total">/{{ totalPages }} 页</text>
+        </view>
+        <view
+          :class="['rail-btn', currentPage >= totalPages ? 'disabled' : '']"
+          hover-class="rail-btn-hover"
+          @tap="goNextPage"
+        >
+          <text>▼</text>
+        </view>
+        <view class="rail-divider"></view>
+        <view class="rail-size" hover-class="rail-btn-hover" @tap="choosePageSize">
+          <text class="rail-size-num">{{ pageSize }}</text>
+          <text class="rail-size-txt">条/页</text>
+        </view>
+      </block>
+
+      <!-- 收起态：贴右侧窄条，仍显示页码，点一下展开 -->
+      <view class="rail-tab" v-else hover-class="rail-tab-hover" @tap="expandRail">
+        <text class="rail-tab-icon"></text>
+        <text class="rail-tab-cur">{{ currentPage }}</text>
+        <text class="rail-tab-total">/{{ totalPages }}</text>
+      </view>
+    </view>
+
+    <!-- 回到顶部：滚过半屏后出现，落在 tabbar 上方，不与分页轨道打架 -->
+    <view class="back-top" v-if="showBackTop" hover-class="back-top-hover" @tap="scrollToTop">
+      <text class="back-top-arrow"></text>
+      <text class="back-top-txt">顶部</text>
     </view>
 
     <!-- 护士长弹窗：分配责任护士 -->
@@ -613,8 +814,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { onPullDownRefresh, onShow, onHide, onUnload } from '@dcloudio/uni-app'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { onPullDownRefresh, onShow, onHide, onUnload, onPageScroll } from '@dcloudio/uni-app'
 import { useUserStore } from '../../stores/user'
 import { getWardsApi, getWardOverviewApi, createWardApi } from '../../api/ward'
 import { getBedsByWardApi, createBedApi } from '../../api/bed'
@@ -841,7 +1042,57 @@ function toggleHeaderScope() {
   patientFilterScope.value = patientFilterScope.value === 'my' ? 'all' : 'my'
 }
 
-const displayPatientList = computed(() => {
+// ===== 病患检索 / 筛选 / 分页 =====
+// 出入量的「范围」只看今日累计，口径与卡片上的数字完全一致，避免筛选结果和看到的数值对不上
+const ioRangeOptions = [
+  { value: 'ALL', label: '不限' },
+  { value: 'NONE_RECORD', label: '无记录' },
+  { value: 'OUT_LOW', label: '出量 <400' },
+  { value: 'OUT_NORMAL', label: '出量 400–2500' },
+  { value: 'OUT_HIGH', label: '出量 >2500' },
+  { value: 'BALANCE_HIGH', label: '失衡 >1000' }
+]
+const nursingFilterOptions = [
+  { value: 'ALL', label: '不限' },
+  { value: 'SPECIAL', label: '特级' },
+  { value: 'LEVEL_1', label: '一级' },
+  { value: 'LEVEL_2', label: '二级' },
+  { value: 'LEVEL_3', label: '三级' }
+]
+// 附加状态在数据层只对一级护理生效，且病重/病危互斥，所以这里是单选而不是多选
+const careFlagOptions = [
+  { value: 'ALL', label: '不限', tone: '' },
+  { value: 'ECG', label: '心电监测', tone: '' },
+  { value: 'SERIOUS', label: '告病重', tone: 'warn' },
+  { value: 'CRITICAL', label: '告病危', tone: 'danger' }
+]
+const UNASSIGNED_NURSE = '__UNASSIGNED__'
+const PAGE_SIZE_KEY = 'patient_page_size'
+const PAGE_SIZE_CHOICES = [5, 10, 15, 20]
+
+const keyword = ref('')
+const filterPanelOpen = ref(false)
+const filters = reactive({
+  ioRange: 'ALL',
+  nursingLevel: 'ALL',
+  careFlag: 'ALL',
+  nurseNames: []
+})
+
+const storedPageSize = Number(uni.getStorageSync(PAGE_SIZE_KEY))
+const pageSize = ref(PAGE_SIZE_CHOICES.includes(storedPageSize) ? storedPageSize : 5)
+const currentPage = ref(1)
+
+// 分页轨道收起态 / 回到顶部：只跟滚动位置有关，不写存储（换人换班不继承）
+const railCollapsed = ref(false)
+// 回到顶部用 420/360 两个阈值做滞回，避免正好停在临界点时长按抖动、按钮闪
+const showBackTop = ref(false)
+let lastScrollTop = 0
+// 手动展开后给 3 秒保护，避免刚点开又被下滑自动收起
+let railHoldUntil = 0
+
+// 当前页签对应的基数（我管辖 / 全部 / 异常），筛选只在这个基数上继续收窄
+const scopePatients = computed(() => {
   if (patientFilterScope.value === 'abnormal') {
     return patientList.value.filter(p => p.isAbnormal)
   }
@@ -852,6 +1103,286 @@ const displayPatientList = computed(() => {
     return patientList.value
   }
   return myDutyPatients.value
+})
+
+// 一个患者可能同时有多名责任护士（后端返回 assignedNurseNames）
+function nurseNamesOf(p) {
+  if (Array.isArray(p.assignedNurseNames) && p.assignedNurseNames.length > 0) {
+    return p.assignedNurseNames
+  }
+  return p.assignedNurseName ? [p.assignedNurseName] : []
+}
+
+// 纯数字关键词优先当床号看：护士搜「10」是想找 10 床，不该被住院号里的 10 带出来
+const keywordBedHits = computed(() => {
+  const kw = keyword.value.trim()
+  if (!/^\d+$/.test(kw)) return null
+  const hits = scopePatients.value.filter(p => String(p.bedNo || '').replace(/[^\d]/g, '') === kw)
+  return hits.length > 0 ? new Set(hits.map(p => p.id)) : null
+})
+
+function matchKeyword(p) {
+  const kw = keyword.value.trim().toLowerCase()
+  if (!kw) return true
+  if (keywordBedHits.value) return keywordBedHits.value.has(p.id)
+  const hay = [p.patientName, p.bedNo, p.hospitalNo]
+    .filter(Boolean)
+    .map(v => String(v).toLowerCase())
+  return hay.some(v => v.includes(kw))
+}
+
+function matchIoRange(p) {
+  const range = filters.ioRange
+  if (range === 'ALL') return true
+  const intake = Number(p.todayIntake || 0)
+  const output = Number(p.todayOutput || 0)
+  if (range === 'NONE_RECORD') return Number(p.todayRecordCount || 0) === 0
+  if (range === 'OUT_LOW') return output < 400
+  if (range === 'OUT_NORMAL') return output >= 400 && output <= 2500
+  if (range === 'OUT_HIGH') return output > 2500
+  // 失衡按绝对值算：正负偏差 >1000ml 都属于需要关注的液体失衡（与卡片上的净平衡同一个数）
+  if (range === 'BALANCE_HIGH') return Math.abs(Number(p.todayBalance ?? (intake - output))) > 1000
+  return true
+}
+
+function matchNursing(p) {
+  if (filters.nursingLevel !== 'ALL' && p.nursingLevel !== filters.nursingLevel) return false
+  // 附加状态只由一级护理下钻产生，但这里按「独立条件」处理，避免上下文丢失时静默放行
+  if (filters.careFlag === 'ALL') return true
+  if (filters.careFlag === 'ECG') return p.ecgMonitoring === 1
+  if (filters.careFlag === 'SERIOUS') return p.seriouslyIll === 1
+  if (filters.careFlag === 'CRITICAL') return p.criticallyIll === 1
+  return true
+}
+
+function matchNurse(p) {
+  const selected = filters.nurseNames
+  if (selected.length === 0) return true
+  const names = nurseNamesOf(p)
+  if (names.length === 0) return selected.includes(UNASSIGNED_NURSE)
+  return names.some(n => selected.includes(n))
+}
+
+const filteredPatients = computed(() => {
+  return scopePatients.value.filter(p => matchKeyword(p) && matchIoRange(p) && matchNursing(p) && matchNurse(p))
+})
+
+// 兼容原有「床旁连录队列」等逻辑：displayPatientList 仍是筛选后的完整名单，不含分页
+const displayPatientList = computed(() => filteredPatients.value)
+
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredPatients.value.length / pageSize.value)))
+const showPager = computed(() => filteredPatients.value.length > pageSize.value)
+// 面板展开时先把轨道收起来，否则会压住面板右侧的条件芯片
+const pagerVisible = computed(() => showPager.value && !filterPanelOpen.value)
+const pagedPatients = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value
+  return filteredPatients.value.slice(start, start + pageSize.value)
+})
+
+// 护士筛选项直接从「当前页签名单」里归纳：数字和选完的结果一致，没有患者的护士不出现
+const wardNurseChips = computed(() => {
+  const counter = {}
+  scopePatients.value.forEach(p => {
+    nurseNamesOf(p).forEach(n => {
+      counter[n] = (counter[n] || 0) + 1
+    })
+  })
+  return Object.keys(counter)
+    .map(name => ({ name, count: counter[name] }))
+    .sort((a, b) => b.count - a.count)
+})
+
+const unassignedCount = computed(() => {
+  return scopePatients.value.filter(p => nurseNamesOf(p).length === 0).length
+})
+
+const noRecordCount = computed(() => {
+  return scopePatients.value.filter(p => Number(p.todayRecordCount || 0) === 0).length
+})
+
+const activeFilterCount = computed(() => {
+  let n = 0
+  if (filters.ioRange !== 'ALL') n += 1
+  if (filters.nursingLevel !== 'ALL') n += 1
+  if (filters.careFlag !== 'ALL') n += 1
+  n += filters.nurseNames.length
+  return n
+})
+
+const hasAnyFilter = computed(() => activeFilterCount.value > 0 || keyword.value.trim() !== '')
+
+function labelOf(options, value) {
+  const hit = options.find(o => o.value === value)
+  return hit ? hit.label : ''
+}
+
+const activeFilterChips = computed(() => {
+  const chips = []
+  if (filters.ioRange !== 'ALL') {
+    chips.push({ key: 'ioRange', text: labelOf(ioRangeOptions, filters.ioRange) })
+  }
+  if (filters.nursingLevel !== 'ALL') {
+    const lvl = labelOf(nursingFilterOptions, filters.nursingLevel)
+    chips.push({ key: 'nursingLevel', text: `${lvl}护理` })
+  }
+  if (filters.careFlag !== 'ALL') {
+    chips.push({ key: 'careFlag', text: labelOf(careFlagOptions, filters.careFlag) })
+  }
+  if (filters.nurseNames.length === 1) {
+    const only = filters.nurseNames[0]
+    chips.push({ key: 'nurses', text: `护士：${only === UNASSIGNED_NURSE ? '未分配' : only}` })
+  } else if (filters.nurseNames.length > 1) {
+    const first = filters.nurseNames[0]
+    chips.push({
+      key: 'nurses',
+      text: `护士：${first === UNASSIGNED_NURSE ? '未分配' : first} +${filters.nurseNames.length - 1}`
+    })
+  }
+  return chips
+})
+
+const activeFilterText = computed(() => {
+  const parts = []
+  if (keyword.value.trim()) parts.push(`关键词「${keyword.value.trim()}」`)
+  activeFilterChips.value.forEach(c => parts.push(c.text))
+  return parts.length ? parts.join(' · ') : '未设置筛选条件'
+})
+
+function resetPaging() {
+  currentPage.value = 1
+}
+
+function setIoRange(value) {
+  filters.ioRange = value
+  resetPaging()
+}
+
+function setNursingFilter(value) {
+  filters.nursingLevel = value
+  // 附加状态只对一级护理有意义，切走时一并清掉，避免留下看不见但生效的条件
+  if (value !== 'LEVEL_1') filters.careFlag = 'ALL'
+  resetPaging()
+}
+
+function setCareFlag(value) {
+  filters.careFlag = filters.careFlag === value ? 'ALL' : value
+  resetPaging()
+}
+
+function toggleNurse(name) {
+  const idx = filters.nurseNames.indexOf(name)
+  if (idx >= 0) {
+    filters.nurseNames.splice(idx, 1)
+  } else {
+    filters.nurseNames.push(name)
+  }
+  resetPaging()
+}
+
+function clearFilter(key) {
+  if (key === 'ioRange') filters.ioRange = 'ALL'
+  if (key === 'nursingLevel') {
+    filters.nursingLevel = 'ALL'
+    filters.careFlag = 'ALL'
+  }
+  if (key === 'careFlag') filters.careFlag = 'ALL'
+  if (key === 'nurses') filters.nurseNames.splice(0, filters.nurseNames.length)
+  resetPaging()
+}
+
+function resetFilters() {
+  keyword.value = ''
+  filters.ioRange = 'ALL'
+  filters.nursingLevel = 'ALL'
+  filters.careFlag = 'ALL'
+  filters.nurseNames.splice(0, filters.nurseNames.length)
+  resetPaging()
+}
+
+// 翻页后回到列表顶部，否则会停在上一页的滚动位置看「空白」
+function scrollToListTop() {
+  const query = uni.createSelectorQuery()
+  query.select('#list-anchor').boundingClientRect()
+  query.selectViewport().scrollOffset()
+  query.exec((res) => {
+    if (!res || !res[0] || !res[1]) return
+    const top = res[1].scrollTop + res[0].top - uni.upx2px(8)
+    uni.pageScrollTo({ scrollTop: Math.max(0, top), duration: 120 })
+  })
+}
+
+function goPrevPage() {
+  if (currentPage.value <= 1) return
+  currentPage.value -= 1
+  scrollToListTop()
+}
+
+function collapseRail() {
+  railCollapsed.value = true
+  railHoldUntil = 0
+}
+
+function expandRail() {
+  railCollapsed.value = false
+  railHoldUntil = Date.now() + 3000
+}
+
+function scrollToTop() {
+  uni.pageScrollTo({ scrollTop: 0, duration: 200 })
+  // 回到顶部顺手把轨道放出来，不用再多点一次
+  railCollapsed.value = false
+  railHoldUntil = Date.now() + 3000
+}
+
+// 下滑收轨道、上滑放轨道：护士往下看病人时轨道让位，往回翻时它自己回来
+// 24rpx 死区，避免手抖或回弹时来回抽搐
+onPageScroll((e) => {
+  const top = e.scrollTop || 0
+  if (top > 420) showBackTop.value = true
+  else if (top < 360) showBackTop.value = false
+  if (!pagerVisible.value) {
+    lastScrollTop = top
+    return
+  }
+  const now = Date.now()
+  if (top < 160) {
+    railCollapsed.value = false
+  } else if (top > lastScrollTop + 24 && now > railHoldUntil) {
+    railCollapsed.value = true
+  } else if (top < lastScrollTop - 24) {
+    railCollapsed.value = false
+  }
+  lastScrollTop = top
+})
+
+function goNextPage() {
+  if (currentPage.value >= totalPages.value) return
+  currentPage.value += 1
+  scrollToListTop()
+}
+
+function choosePageSize() {
+  uni.showActionSheet({
+    itemList: PAGE_SIZE_CHOICES.map(n => `每页 ${n} 条`),
+    success: (res) => {
+      const size = PAGE_SIZE_CHOICES[res.tapIndex]
+      if (!size || size === pageSize.value) return
+      pageSize.value = size
+      uni.setStorageSync(PAGE_SIZE_KEY, size)
+      resetPaging()
+      scrollToListTop()
+    }
+  })
+}
+
+watch(keyword, () => resetPaging())
+watch(patientFilterScope, () => resetPaging())
+watch(pageSize, () => resetPaging())
+// 数据刷新或筛选后，页码可能越界（例如第 3 页只剩 1 页），回收到最后一页
+watch(filteredPatients, () => {
+  if (currentPage.value > totalPages.value) {
+    currentPage.value = totalPages.value
+  }
 })
 
 function toggleMissedFilter() {
@@ -1161,6 +1692,8 @@ function selectWard(w) {
   currentWard.value = w
   uni.setStorageSync('selected_ward_id', w.id)
   showWardModal.value = false
+  // 换病区后旧的筛选条件会误伤新病区的名单，直接清空
+  resetFilters()
   loadWardData(w.id)
 }
 
@@ -1881,10 +2414,532 @@ onPullDownRefresh(async () => {
   color: #262626;
 }
 
+/* ===== 检索与筛选 ===== */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin: 18rpx 0 0 0;
+}
+
+.search-box {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 72rpx;
+  padding: 0 22rpx;
+  background: #ffffff;
+  border: 1rpx solid #e8eef7;
+  border-radius: 36rpx;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.03);
+}
+
+.search-icon {
+  font-size: 22rpx;
+  margin-right: 10rpx;
+  opacity: 0.55;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 72rpx;
+  font-size: 24rpx;
+  color: #1f2329;
+}
+
+.search-ph {
+  font-size: 24rpx;
+  color: #a8b6c9;
+}
+
+.search-clear {
+  width: 32rpx;
+  height: 32rpx;
+  margin-left: 8rpx;
+  border-radius: 50%;
+  background: #eef2f7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18rpx;
+  color: #8fa4bf;
+  flex-shrink: 0;
+}
+
+.filter-entry {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  height: 72rpx;
+  padding: 0 22rpx;
+  background: #ffffff;
+  border: 1rpx solid #e8eef7;
+  border-radius: 36rpx;
+  font-size: 24rpx;
+  color: #334155;
+}
+
+.filter-entry.active {
+  background: #eef5ff;
+  border-color: #b9d6ff;
+  color: #1677ff;
+  font-weight: bold;
+}
+
+.filter-entry-hover {
+  opacity: 0.85;
+}
+
+.fe-badge {
+  min-width: 30rpx;
+  height: 30rpx;
+  padding: 0 7rpx;
+  border-radius: 15rpx;
+  background: #1677ff;
+  color: #ffffff;
+  font-size: 19rpx;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fe-caret {
+  font-size: 16rpx;
+  color: #94a3b8;
+}
+
+/* 已选条件摘要 */
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+
+.af-chip {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  height: 48rpx;
+  padding: 0 14rpx 0 16rpx;
+  border-radius: 24rpx;
+  background: #eef5ff;
+  border: 1rpx solid #d3e4ff;
+  font-size: 21rpx;
+  color: #1677ff;
+}
+
+.af-chip-hover {
+  background: #e0edff;
+}
+
+.af-x {
+  font-size: 16rpx;
+  color: #7cabf0;
+}
+
+.af-reset {
+  font-size: 21rpx;
+  color: #94a3b8;
+  padding: 0 6rpx;
+}
+
+/* 筛选面板 */
+.filter-panel {
+  margin-top: 16rpx;
+  padding: 22rpx 22rpx 20rpx 22rpx;
+  background: #ffffff;
+  border: 1rpx solid #eef2f8;
+  border-radius: 24rpx;
+  box-shadow: 0 6rpx 24rpx rgba(15, 23, 42, 0.05);
+  animation: fpIn 0.18s ease-out;
+}
+
+@keyframes fpIn {
+  from { opacity: 0; transform: translateY(-8rpx); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fp-group {
+  margin-bottom: 22rpx;
+  padding-bottom: 22rpx;
+  border-bottom: 1rpx dashed #eef2f8;
+}
+
+.fp-group--last {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.fp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14rpx;
+}
+
+.fp-title {
+  font-size: 23rpx;
+  font-weight: bold;
+  color: #334155;
+}
+
+.fp-hint {
+  font-size: 20rpx;
+  color: #a8b6c9;
+}
+
+.fp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.fp-chip {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  height: 54rpx;
+  padding: 0 20rpx;
+  border-radius: 27rpx;
+  background: #f4f7fb;
+  border: 1rpx solid transparent;
+  font-size: 22rpx;
+  color: #475569;
+  box-sizing: border-box;
+}
+
+.fp-chip-hover {
+  background: #e9eef7;
+}
+
+.fp-chip.on {
+  background: #e8f1ff;
+  border-color: #b9d6ff;
+  color: #1677ff;
+  font-weight: bold;
+}
+
+.fp-chip.on.warn {
+  background: #fff4e6;
+  border-color: #ffd591;
+  color: #d46b08;
+}
+
+.fp-chip.on.danger {
+  background: #fff1f0;
+  border-color: #ffb3b3;
+  color: #cf1322;
+}
+
+.fp-chip--even {
+  flex: 1 1 0;
+  justify-content: center;
+  padding: 0 6rpx;
+}
+
+.fp-num {
+  font-size: 19rpx;
+  opacity: 0.6;
+}
+
+.fp-sub {
+  margin-top: 14rpx;
+  padding: 14rpx 16rpx 16rpx 16rpx;
+  background: #f8fbff;
+  border: 1rpx solid #eaf2ff;
+  border-radius: 18rpx;
+}
+
+.fp-sub-title {
+  display: block;
+  font-size: 20rpx;
+  color: #7c93b3;
+  margin-bottom: 12rpx;
+}
+
+/* 护士多选：沿用交班页 nurse-pick-chip 的滚动 + 胶囊样式，超过 5 行可滚动 */
+.fp-nurses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  max-height: 240rpx;
+  overflow-y: auto;
+}
+
+.fp-empty {
+  font-size: 21rpx;
+  color: #a8b6c9;
+}
+
+.fp-foot {
+  display: flex;
+  gap: 14rpx;
+  margin-top: 24rpx;
+}
+
+.fp-btn {
+  height: 68rpx;
+  border-radius: 34rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23rpx;
+}
+
+.fp-btn.ghost {
+  flex: 0 0 180rpx;
+  background: #f4f7fb;
+  color: #64748b;
+}
+
+.fp-btn.primary {
+  flex: 1;
+  background: #1677ff;
+  color: #ffffff;
+  font-weight: bold;
+  box-shadow: 0 6rpx 16rpx rgba(22, 119, 255, 0.24);
+}
+
+.fp-btn-hover {
+  background: #e9eef7;
+}
+
+.fp-btn-primary-hover {
+  background: #0d5fd6;
+}
+
+/* 结果行 */
+.result-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18rpx 4rpx 0 4rpx;
+  font-size: 21rpx;
+  color: #8fa4bf;
+}
+
+.result-num {
+  color: #1677ff;
+  font-weight: bold;
+}
+
+/* ===== 右侧悬浮分页轨道 ===== */
+.page-rail {
+  position: fixed;
+  right: 8rpx;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 84rpx;
+  padding: 8rpx 0 6rpx 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1rpx solid #e6ecf5;
+  border-radius: 42rpx;
+  box-shadow: 0 8rpx 28rpx rgba(15, 23, 42, 0.14);
+  z-index: 90;
+}
+
+/* 收起态：贴右窄条，仍留 8rpx 缝，和展开态同一套白底细边 */
+.page-rail.rail-collapsed {
+  right: 6rpx;
+  width: 56rpx;
+  padding: 14rpx 0;
+  border-radius: 28rpx;
+  box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.12);
+}
+
+/* 收起手柄：贴在轨道顶端，箭头朝右表示「往右收」 */
+.rail-fold {
+  width: 84rpx;
+  height: 44rpx;
+  border-radius: 41rpx 41rpx 0 0;
+  border-bottom: 1rpx solid #f2f6fb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rail-fold-icon {
+  width: 12rpx;
+  height: 12rpx;
+  border-left: 3rpx solid #b3c0d1;
+  border-top: 3rpx solid #b3c0d1;
+  border-radius: 2rpx 0 0 0;
+  transform: rotate(135deg);
+  margin-left: -4rpx;
+}
+
+.rail-fold-hover {
+  background: #f1f5f9;
+}
+
+.rail-tab {
+  width: 100%;
+  padding: 4rpx 0 2rpx 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 22rpx;
+}
+
+.rail-tab-hover {
+  background: #f1f5f9;
+}
+
+.rail-tab-icon {
+  width: 12rpx;
+  height: 12rpx;
+  border-left: 3rpx solid #b3c0d1;
+  border-top: 3rpx solid #b3c0d1;
+  border-radius: 2rpx 0 0 0;
+  transform: rotate(-45deg);
+  margin-left: -3rpx;
+  margin-bottom: 4rpx;
+}
+
+.rail-tab-cur {
+  font-size: 26rpx;
+  font-weight: bold;
+  color: #1677ff;
+  line-height: 1.1;
+}
+
+.rail-tab-total {
+  font-size: 15rpx;
+  color: #94a3b8;
+  line-height: 1.1;
+  margin-top: 1rpx;
+}
+
+.rail-btn {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 34rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20rpx;
+  color: #334155;
+}
+
+.rail-btn.disabled {
+  color: #cbd5e1;
+}
+
+.rail-btn-hover {
+  background: #f1f5f9;
+}
+
+.rail-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4rpx 0 2rpx 0;
+}
+
+.rail-cur {
+  font-size: 28rpx;
+  font-weight: bold;
+  color: #1f2329;
+  line-height: 1.1;
+}
+
+.rail-total {
+  font-size: 17rpx;
+  color: #94a3b8;
+}
+
+.rail-divider {
+  width: 44rpx;
+  height: 1rpx;
+  background: #eef2f8;
+  margin: 4rpx 0;
+}
+
+.rail-size {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6rpx 12rpx 4rpx 12rpx;
+  border-radius: 20rpx;
+}
+
+.rail-size-num {
+  font-size: 24rpx;
+  font-weight: bold;
+  color: #1677ff;
+  line-height: 1.1;
+}
+
+.rail-size-txt {
+  font-size: 16rpx;
+  color: #94a3b8;
+}
+
+/* ===== 回到顶部 ===== */
+.back-top {
+  position: fixed;
+  right: 24rpx;
+  bottom: calc(128rpx + env(safe-area-inset-bottom));
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 44rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border: 1rpx solid #d8e2f0;
+  box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.18);
+  z-index: 95;
+  animation: backTopIn 0.2s ease-out;
+}
+
+@keyframes backTopIn {
+  from { opacity: 0; transform: translateY(12rpx); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.back-top-hover {
+  background: #f1f5f9;
+}
+
+/* 箭头用两条边画折角，避免引入图标资源 */
+.back-top-arrow {
+  width: 16rpx;
+  height: 16rpx;
+  border-left: 4rpx solid #1677ff;
+  border-top: 4rpx solid #1677ff;
+  border-radius: 2rpx 0 0 0;
+  transform: rotate(45deg);
+  margin-top: 2rpx;
+  margin-bottom: 8rpx;
+}
+
+.back-top-txt {
+  font-size: 18rpx;
+  line-height: 1;
+  color: #64748b;
+}
+
 .patient-list {
   display: flex;
   flex-direction: column;
   gap: 20rpx;
+}
+
+/* 分页轨道占住右侧一条竖槽，卡片不钻到轨道底下 */
+.patient-list.with-rail {
+  padding-right: 96rpx;
 }
 
 .patient-card {
@@ -2077,6 +3132,38 @@ onPullDownRefresh(async () => {
   font-size: 26rpx;
   color: #595959;
   margin-bottom: 16rpx;
+}
+
+/* 一级护理附加状态标签 */
+.care-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin: -4rpx 0 16rpx;
+}
+.care-tag {
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1;
+  padding: 9rpx 16rpx;
+  border-radius: 8rpx;
+  border: 1rpx solid transparent;
+}
+.care-tag.ecg {
+  background: #e8f1ff;
+  border-color: #c7ddfa;
+  color: #1677ff;
+}
+.care-tag.serious {
+  background: #fff4e6;
+  border-color: #ffd591;
+  color: #d46b08;
+}
+.care-tag.critical {
+  background: #fff1f0;
+  border-color: #ffb3b3;
+  color: #cf1322;
+  font-weight: 700;
 }
 
 .io-summary-bar {

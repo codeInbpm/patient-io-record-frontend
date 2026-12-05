@@ -25,6 +25,11 @@
       </view>
       <view class="diag-text">诊断：{{ patient.diagnosis || '暂无诊断' }}</view>
 
+      <!-- 护理级别与一级护理附加状态：建档时录入，床边操作前先在这里确认 -->
+      <view class="care-tags" v-if="careTags.length > 0">
+        <text v-for="t in careTags" :key="t.key" :class="['care-tag', t.tone]">{{ t.label }}</text>
+      </view>
+
       <view :class="['pulse-line', patient.isMissed ? 'warn' : '']">
         <text class="pulse-dot"></text>
         <text class="pulse-text">{{ lastRecordText }} · 今日已记录 {{ patient.todayRecordCount || 0 }} 笔</text>
@@ -295,6 +300,23 @@ const editForm = ref({
   editReason: ''
 })
 const editing = ref(false)
+
+// 护理级别 + 一级护理附加状态（建档时录入，详情页只读展示）
+const NURSING_LEVEL_TEXT = { SPECIAL: '特级护理', LEVEL_1: '一级护理', LEVEL_2: '二级护理', LEVEL_3: '三级护理' }
+const careTags = computed(() => {
+  const p = patient.value
+  if (!p) return []
+  const tags = []
+  if (p.nursingLevel) {
+    tags.push({ key: 'level', label: NURSING_LEVEL_TEXT[p.nursingLevel] || '护理级别', tone: 'level' })
+  }
+  if (p.nursingLevel === 'LEVEL_1') {
+    if (p.ecgMonitoring === 1) tags.push({ key: 'ecg', label: '心电监测', tone: 'ecg' })
+    if (p.criticallyIll === 1) tags.push({ key: 'critical', label: '告病危', tone: 'critical' })
+    else if (p.seriouslyIll === 1) tags.push({ key: 'serious', label: '告病重', tone: 'serious' })
+  }
+  return tags
+})
 
 const lastRecordText = computed(() => {
   if (!patient.value) return ''
@@ -811,6 +833,43 @@ onShow(() => {
 .diag-text {
   font-size: 24rpx;
   color: #8c8c8c;
+}
+
+/* 护理级别 / 附加状态标签 */
+.care-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+.care-tag {
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1;
+  padding: 9rpx 16rpx;
+  border-radius: 8rpx;
+  border: 1rpx solid transparent;
+}
+.care-tag.level {
+  background: #f2f4f7;
+  border-color: #e4e7ec;
+  color: #475467;
+}
+.care-tag.ecg {
+  background: #e8f1ff;
+  border-color: #c7ddfa;
+  color: #1677ff;
+}
+.care-tag.serious {
+  background: #fff4e6;
+  border-color: #ffd591;
+  color: #d46b08;
+}
+.care-tag.critical {
+  background: #fff1f0;
+  border-color: #ffb3b3;
+  color: #cf1322;
+  font-weight: 700;
 }
 
 .date-bar {

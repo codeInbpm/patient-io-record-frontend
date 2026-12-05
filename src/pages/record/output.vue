@@ -221,9 +221,18 @@ const patientTubeShortcuts = computed(() => {
   if (!raw) return []
   return raw
     .split(',')
-    .map(s => s.trim().toUpperCase())
-    .filter(code => Boolean(TUBE_SHORTCUT_MAP[code]))
-    .map(code => TUBE_SHORTCUT_MAP[code])
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(item => {
+      const preset = TUBE_SHORTCUT_MAP[item.toUpperCase()]
+      if (preset) return preset
+      return {
+        code: item,
+        label: item,
+        outputType: 'OTHER_DRAINAGE',
+        remark: `${item}引流`
+      }
+    })
 })
 
 function applyTubeShortcut(t) {
