@@ -10,7 +10,11 @@
             <text class="hospital-no">住院号 {{ patient.hospitalNo || '-' }}</text>
           </view>
         </view>
-        <view class="header-duty-tag duty" v-if="patient.isMyDuty">
+        <view class="header-duty-tag readonly" v-if="isArchiveReadonly">
+          <text class="duty-dot"></text>
+          <text>出区只读</text>
+        </view>
+        <view class="header-duty-tag duty" v-else-if="patient.isMyDuty">
           <text class="duty-dot"></text>
           <text>在管责任</text>
         </view>
@@ -236,10 +240,13 @@
 
     <!-- 底部悬浮录入按钮 -->
     <view class="bottom-bar">
-      <view class="readonly-tip-bar" v-if="userStore.isNurse && !userStore.isHeadNurse && !patient?.isMyDuty">
+      <view class="readonly-tip-bar" v-if="isArchiveReadonly">
+        <text>🔒 {{ archiveStatusText || '已出区归档' }} · 仅可查阅本科室历史记录，禁止后续操作</text>
+      </view>
+      <view class="readonly-tip-bar" v-else-if="userStore.isNurse && !userStore.isHeadNurse && !patient?.isMyDuty">
         <text>ℹ️ 当前非您管辖负责床位，仅可查阅流水，无法录入</text>
       </view>
-      <view class="btn-group-row">
+      <view class="btn-group-row" v-if="!isArchiveReadonly">
         <view 
           :class="['footer-btn', 'in-btn', canRecord ? '' : 'btn-disabled']" 
           @tap="handleGoRecord('intake')"
@@ -430,7 +437,16 @@ async function rejectCorrection(item) {
   }
 }
 
+const archiveReadonlyParam = ref(false)
+const archiveWardId = ref(null)
+const archiveStatusText = ref('')
+
+const isArchiveReadonly = computed(() => {
+  return archiveReadonlyParam.value || patient.value?.status === 2
+})
+
 const canRecord = computed(() => {
+  if (isArchiveReadonly.value) return false
   if (userStore.isHeadNurse || userStore.isPatient) return true
   return Boolean(patient.value?.isMyDuty)
 })
@@ -467,7 +483,7 @@ async function loadData() {
     const p = await getPatientDetailApi(patientId.value)
     patient.value = p
 
-    const balance = await getDailyBalanceApi(patientId.value, currentDate.value)
+    const balance = await getDailyBalanceApi(patientId.value, currentDate.value, archiveWardId.value)
     dailyData.value = balance
     loadState.value = 'ready'
     applyFocus()
@@ -663,6 +679,15 @@ async function submitEdit() {
 onLoad((options) => {
   if (options.patientId) {
     patientId.value = options.patientId
+  }
+  if (options.readonly === '1') {
+    archiveReadonlyParam.value = true
+  }
+  if (options.wardId) {
+    archiveWardId.value = Number(options.wardId)
+  }
+  if (options.dischargeStatus) {
+    archiveStatusText.value = decodeURIComponent(options.dischargeStatus)
   }
   // 带着患者反馈进来：定位到那条记录，日期也切到它所在的那天（可能是昨天）
   if (options.recordId) {

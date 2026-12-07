@@ -64,3 +64,11 @@ export function dischargePatientApi(patientId) {
     method: 'POST'
   })
 }
+
+export function getDischargedPatientsApi(wardId, range = 'today') {
+  return request({
+    url: `/v1/patients/discharged?wardId=${wardId}&range=${range}`,
+    method: 'GET',
+    silent: true
+  })
+}

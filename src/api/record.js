@@ -47,10 +47,11 @@ export function deleteOutputApi(recordId, reason) {
   })
 }
 
-export function getDailyBalanceApi(patientId, date) {
+export function getDailyBalanceApi(patientId, date, wardId) {
   const dateParam = date ? `&date=${date}` : ''
+  const wardParam = wardId ? `&wardId=${wardId}` : ''
   return request({
-    url: `/v1/fluid-records/daily-balance?patientId=${patientId}${dateParam}`,
+    url: `/v1/fluid-records/daily-balance?patientId=${patientId}${dateParam}${wardParam}`,
     method: 'GET'
   })
 }

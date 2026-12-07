@@ -75,7 +75,7 @@
             <text class="patient-name">{{ item.patientName }}</text>
           </view>
           <view class="status-pill" :class="item.isTimeout ? 'pill-timeout' : (item.remainingMinutes <= 15 ? 'pill-warn' : 'pill-normal')">
-            {{ item.isTimeout ? `超时 ${Math.abs(item.remainingMinutes)}分` : `剩 ${item.remainingMinutes}分钟` }}
+            {{ item.isTimeout ? `超时 ${formatMinutesHM(item.remainingMinutes)}` : `剩 ${formatMinutesHM(item.remainingMinutes)}` }}
           </view>
         </view>
 
@@ -138,9 +138,9 @@
           </view>
           <!-- F13 巡视状态摘要 -->
           <view class="patrol-strip" :class="{ due: item.needPatrol }">
-            <text v-if="item.needPatrol" class="patrol-strip-warn">待巡视（已逾 {{ item.minutesSinceLastPatrol }} 分）</text>
+            <text v-if="item.needPatrol" class="patrol-strip-warn">待巡视（已逾 {{ formatMinutesHM(item.minutesSinceLastPatrol) }}）</text>
             <text v-else-if="item.patrolCount > 0" class="patrol-strip-ok">
-              已巡视 {{ item.patrolCount }} 次 · {{ item.minutesSinceLastPatrol || 0 }} 分前{{ item.lastPatrolStatus === 'ABNORMAL' ? '（上次异常）' : '' }}
+              已巡视 {{ item.patrolCount }} 次 · {{ formatMinutesHM(item.minutesSinceLastPatrol || 0) }}前{{ item.lastPatrolStatus === 'ABNORMAL' ? '（上次异常）' : '' }}
             </text>
             <text v-else class="patrol-strip-muted">尚未巡视打卡</text>
           </view>
@@ -235,12 +235,6 @@
       <view class="empty-box" v-if="todayCompletedList.length === 0">
         <text class="empty-title">今日暂无已结束的补液记录</text>
       </view>
-    </view>
-
-    <!-- 右下角悬浮快捷按钮 -->
-    <view class="fab-btn" @tap="openAddModal">
-      <text class="fab-icon">＋</text>
-      <text class="fab-text">记补液</text>
     </view>
 
     <!-- 弹窗一：拔针确认弹窗 -->
@@ -437,8 +431,25 @@
         </view>
 
         <view class="modal-form-item">
-          <text class="modal-label">当前滴速 (滴/分，选填):</text>
-          <input type="number" class="modal-input" v-model="patrolDripRate" placeholder="例如 40（<15 或 >100 自动预警）" />
+          <view class="patrol-rate-head">
+            <text class="modal-label">补液速度（选填）:</text>
+            <view class="patrol-unit-switch">
+              <view
+                :class="['patrol-unit-btn', patrolDripUnit === 'DROP_MIN' ? 'active' : '']"
+                @tap="patrolDripUnit = 'DROP_MIN'"
+              >滴/分</view>
+              <view
+                :class="['patrol-unit-btn', patrolDripUnit === 'ML_H' ? 'active' : '']"
+                @tap="patrolDripUnit = 'ML_H'"
+              >ml/h</view>
+            </view>
+          </view>
+          <input
+            type="number"
+            class="modal-input"
+            v-model="patrolDripRate"
+            :placeholder="patrolDripUnit === 'ML_H' ? '例如 120 ml/h' : '例如 40 滴/分（<15 或 >100 自动预警）'"
+          />
         </view>
 
         <view class="modal-form-item">
@@ -522,11 +533,19 @@ const endAmount = ref(0)
 const endStatus = ref('COMPLETED')
 const endRemark = ref('')
 
+const formatMinutesHM = (mins) => {
+  const abs = Math.abs(Math.round(Number(mins || 0)))
+  const h = Math.floor(abs / 60)
+  const m = abs % 60
+  return h > 0 ? `${h}小时${m}分` : `${m}分`
+}
+
 // F13 补液巡视打卡弹窗状态
 const showPatrolModal = ref(false)
 const patrolSubmitting = ref(false)
 const currentPatrolItem = ref(null)
 const patrolDripRate = ref('40')
+const patrolDripUnit = ref('DROP_MIN')
 const patrolRemainingMl = ref('')
 const patrolStatus = ref('NORMAL')
 const patrolRemark = ref('')
@@ -535,6 +554,7 @@ const patrolAbnormalSelected = ref([])
 
 const openPatrolModal = (item) => {
   currentPatrolItem.value = item
+  patrolDripUnit.value = 'DROP_MIN'
   patrolDripRate.value = '40'
   patrolRemainingMl.value = ''
   patrolStatus.value = 'NORMAL'
@@ -557,6 +577,7 @@ const submitPatrol = async () => {
     const rem = patrolRemainingMl.value !== '' ? Number(patrolRemainingMl.value) : null
     await addInfusionPatrolApi(currentPatrolItem.value.id, {
       dripRate: Number.isFinite(rate) ? rate : null,
+      dripUnit: patrolDripUnit.value,
       remainingMl: Number.isFinite(rem) ? rem : null,
       status: patrolStatus.value,
       abnormalReason: patrolStatus.value === 'ABNORMAL' ? patrolAbnormalSelected.value.join('、') : '',
@@ -1716,5 +1737,33 @@ const submitAddInfusion = async () => {
   background: #fee2e2;
   color: #b91c1c;
   border-color: #fca5a5;
+}
+.patrol-rate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10rpx;
+}
+.patrol-rate-head .modal-label {
+  margin-bottom: 0;
+}
+.patrol-unit-switch {
+  display: flex;
+  background: #f1f5f9;
+  border-radius: 12rpx;
+  padding: 4rpx;
+  gap: 4rpx;
+}
+.patrol-unit-btn {
+  padding: 6rpx 16rpx;
+  border-radius: 8rpx;
+  font-size: 22rpx;
+  color: #64748b;
+}
+.patrol-unit-btn.active {
+  background: #ffffff;
+  color: #0284c7;
+  font-weight: 700;
+  box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.08);
 }
 </style>

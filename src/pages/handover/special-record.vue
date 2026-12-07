@@ -120,7 +120,7 @@
         </view>
         <view class="tags-wrap" v-if="sugarList.length > 0">
           <view class="chip" v-for="(item, idx) in sugarList" :key="idx">
-            {{ item.bedNo }} {{ item.patientName }}: {{ item.type }} {{ item.val }}
+            {{ item.bedNo }} {{ item.patientName }}: {{ item.type ? item.type + ' ' : '' }}{{ item.val }}mmol/L{{ item.remark ? '（' + item.remark + '）' : '' }}
             <text class="close-x" v-if="canEdit" @tap="sugarList.splice(idx, 1)">×</text>
           </view>
         </view>
@@ -285,9 +285,29 @@
         </view>
 
         <!-- 血糖 -->
-        <view v-if="pickerType === 'sugar'" class="input-row">
-          <input class="val-input" v-model="sugarType" placeholder="空腹/餐后2h" style="width: 200rpx;" />
-          <input type="digit" class="val-input" v-model="sugarVal" placeholder="mmol/L" style="width: 200rpx; margin-left: 16rpx;" />
+        <view v-if="pickerType === 'sugar'" class="sugar-box">
+          <view class="sugar-val-row">
+            <input type="digit" class="val-input" v-model="sugarVal" placeholder="输入血糖数值 (mmol/L)" style="flex: 1;" />
+          </view>
+          <view class="sugar-ref-row">
+            <view
+              v-for="opt in sugarRefOptions"
+              :key="opt.label"
+              :class="['sugar-ref-chip', sugarType === opt.value ? 'active' : '']"
+              @tap="toggleSugarType(opt.value)"
+            >
+              {{ opt.label }}
+            </view>
+          </view>
+          <view class="sugar-warn-tip" v-if="sugarAbnormalTip">
+            ⚠️ {{ sugarAbnormalTip }}
+          </view>
+          <input
+            class="val-input"
+            v-model="sugarRemark"
+            placeholder="备注（选填）：若血糖超出或低于正常范围，可备注情况"
+            style="margin-top: 12rpx;"
+          />
         </view>
 
         <!-- 尿量 -->
@@ -531,8 +551,40 @@ const currentPickerTitle = ref('')
 const tempInput = ref('')
 const bpHigh = ref('')
 const bpLow = ref('')
-const sugarType = ref('空腹')
+const sugarType = ref('')
 const sugarVal = ref('')
+const sugarRemark = ref('')
+const sugarRefOptions = [
+  { value: '空腹', label: '空腹 3.8~6.1', min: 3.8, max: 6.1 },
+  { value: '随机', label: '随机 <11.1', min: 3.8, max: 11.1 },
+  { value: '餐后2h', label: '餐后2h 4.4~7.8', min: 4.4, max: 7.8 }
+]
+
+const toggleSugarType = (val) => {
+  sugarType.value = sugarType.value === val ? '' : val
+}
+
+const sugarAbnormalTip = computed(() => {
+  if (!sugarVal.value) return ''
+  const v = Number(sugarVal.value)
+  if (isNaN(v) || v <= 0) return ''
+  const matched = sugarRefOptions.find(o => o.value === sugarType.value)
+  if (matched) {
+    if (matched.value === '随机') {
+      if (v >= 11.1 || v < 3.8) return `已超出随机血糖正常范围（<11.1，且不宜低于3.8），可备注情况`
+    } else if (v < matched.min || v > matched.max) {
+      return `已超出${matched.value}正常范围（${matched.min}~${matched.max}），可备注情况`
+    }
+    return ''
+  }
+  if (v < 3.8 || v > 11.1) {
+    return '血糖可能低于或超出正常范围（空腹3.8~6.1 / 随机<11.1 / 餐后2h 4.4~7.8），可备注情况'
+  }
+  if (v > 6.1) {
+    return '提示：空腹正常3.8~6.1，餐后2h 4.4~7.8，随机<11.1；如异常可在下方备注'
+  }
+  return ''
+})
 const urineVal = ref('')
 const laxativeTime = ref('')
 const laxativeName = ref('')
@@ -908,8 +960,14 @@ const confirmQuickAdd = (closeAfter = true) => {
       uni.showToast({ title: '请输入有效血糖值 (mmol/L)', icon: 'none' })
       return
     }
-    sugarList.value.push({ ...base, type: sugarType.value, val })
+    sugarList.value.push({
+      ...base,
+      type: sugarType.value || '',
+      val,
+      remark: sugarRemark.value.trim()
+    })
     sugarVal.value = ''
+    sugarRemark.value = ''
   } else if (pickerType.value === 'urine') {
     const val = Number(urineVal.value)
     if (!urineVal.value || isNaN(val) || val <= 0) {
@@ -2108,5 +2166,43 @@ const handleSign = async () => {
 .sign-btn.submit {
   background: #16a34a;
   color: #ffffff;
+}
+.sugar-box {
+  display: flex;
+  flex-direction: column;
+}
+.sugar-val-row {
+  display: flex;
+  align-items: center;
+}
+.sugar-ref-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 12rpx;
+}
+.sugar-ref-chip {
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1rpx solid #e2e8f0;
+}
+.sugar-ref-chip.active {
+  background: #e0f2fe;
+  color: #0284c7;
+  border-color: #7dd3fc;
+  font-weight: 600;
+}
+.sugar-warn-tip {
+  margin-top: 10rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 10rpx;
+  background: #fff7ed;
+  border: 1rpx solid #fed7aa;
+  font-size: 21rpx;
+  color: #c2410c;
+  line-height: 1.4;
 }
 </style>

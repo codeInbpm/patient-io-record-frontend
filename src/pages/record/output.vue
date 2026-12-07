@@ -138,19 +138,22 @@
           </view>
         </view>
 
-        <!-- 时间 -->
+        <!-- 时间（点击收起键盘，支持入院时间限制与超前记录提醒） -->
         <view class="form-group">
           <view class="label-row">
             <text class="label">排出时间 *</text>
             <text class="quick-now" @tap="setNow">设为现在</text>
           </view>
-          <view class="time-picker-row">
-            <picker mode="date" :value="recordDatePart" :end="todayStr" @change="onDateChange">
+          <view class="time-picker-row" @tap="hideKeyboardForPicker">
+            <picker mode="date" :value="recordDatePart" :start="admissionDateStr" :end="todayStr" @change="onDateChange">
               <view class="picker-box">{{ recordDatePart }}</view>
             </picker>
             <picker mode="time" :value="recordTimePart" @change="onTimeChange">
               <view class="picker-box">{{ recordTimePart }}</view>
             </picker>
+          </view>
+          <view class="future-warn-tip" v-if="isFutureRecordTime">
+            ⚠️ 超前记录：所选时间晚于当前时间
           </view>
         </view>
 
@@ -317,6 +320,21 @@ function adjustAmount(delta) {
   form.value.amount = String(next)
 }
 
+const admissionDateStr = computed(() => {
+  return patient.value?.admissionDate ? String(patient.value.admissionDate).slice(0, 10) : ''
+})
+
+const isFutureRecordTime = computed(() => {
+  const chosen = new Date(`${recordDatePart.value} ${recordTimePart.value}:00`.replace(/-/g, '/')).getTime()
+  return !Number.isNaN(chosen) && chosen > Date.now()
+})
+
+function hideKeyboardForPicker() {
+  try {
+    uni.hideKeyboard()
+  } catch (e) {}
+}
+
 function setNow() {
   const now = new Date()
   recordDatePart.value = formatDate(now)
@@ -324,11 +342,19 @@ function setNow() {
 }
 
 function onDateChange(e) {
-  recordDatePart.value = e.detail.value
+  const val = e.detail.value
+  if (admissionDateStr.value && val < admissionDateStr.value) {
+    uni.showToast({ title: `排出时间不能早于入院时间（${admissionDateStr.value}）`, icon: 'none' })
+    return
+  }
+  recordDatePart.value = val
 }
 
 function onTimeChange(e) {
   recordTimePart.value = e.detail.value
+  if (isFutureRecordTime.value) {
+    uni.showToast({ title: '超前记录：所选时间晚于当前时间', icon: 'none' })
+  }
 }
 
 function validate() {
@@ -378,9 +404,25 @@ function applyLocalSuccess(payload) {
 async function handleSubmit(continueMode) {
   if (loading.value) return
   if (!validate()) return
+  if (admissionDateStr.value && recordDatePart.value < admissionDateStr.value) {
+    uni.showToast({ title: `排出时间不能早于入院时间（${admissionDateStr.value}）`, icon: 'none' })
+    return
+  }
   if (recordDatePart.value > todayStr.value) {
     uni.showToast({ title: '记录日期不能晚于今天', icon: 'none' })
     return
+  }
+  if (isFutureRecordTime.value) {
+    const confirmFuture = await new Promise((resolve) => {
+      uni.showModal({
+        title: '超前记录提醒',
+        content: `当前选择的排出时间（${recordDatePart.value} ${recordTimePart.value}）晚于当前时间，确认仍要提交吗？`,
+        confirmText: '确认提交',
+        cancelText: '返回修改',
+        success: (res) => resolve(res.confirm)
+      })
+    })
+    if (!confirmFuture) return
   }
 
   const ok = await confirmIfDuplicate({
@@ -763,5 +805,16 @@ onLoad((options) => {
   background: #fa8c16;
   color: #ffffff;
   flex: 1.4;
+}
+
+.future-warn-tip {
+  margin-top: 10rpx;
+  padding: 10rpx 16rpx;
+  background: #fff7ed;
+  border: 1rpx solid #fed7aa;
+  border-radius: 10rpx;
+  font-size: 22rpx;
+  color: #c2410c;
+  font-weight: 600;
 }
 </style>

@@ -191,35 +191,68 @@
       </view>
     </view>
 
-    <!-- 护士/护士长标签切换：等宽自适应布局，彻底杜绝遮盖溢出 -->
+    <!-- 待目标责任护士确认的转科申请（当日高亮提示） -->
+    <view class="transfer-confirm-banner" v-if="pendingConfirmList.length > 0">
+      <view class="tcb-header">
+        <text class="tcb-badge">🔔 待确认转科 ({{ pendingConfirmList.length }})</text>
+        <text class="tcb-hint">目标床位已有患者或责任护士，请手动确认接收</text>
+      </view>
+      <view
+        v-for="item in pendingConfirmList"
+        :key="item.id"
+        :class="['tcb-item', item.isForMe ? 'highlight-me' : '']"
+        @tap="openConfirmTransferModal(item)"
+      >
+        <view class="tcb-item-main">
+          <text class="tcb-patient">{{ item.patientName }}（{{ item.fromWardName }} {{ item.fromBedNo }} → {{ item.toBedNo }}）</text>
+          <text class="tcb-sub">原因：{{ item.reasonText }}{{ item.confirmNurseName ? ` · 责任护士：${item.confirmNurseName}` : '' }}</text>
+        </view>
+        <view class="tcb-action-btn" v-if="item.isForMe">去确认 ›</view>
+        <view class="tcb-wait-tag" v-else>待对方确认</view>
+      </view>
+    </view>
+
+    <!-- 三层分组头部：1. 胶囊 Tab 栏 + 统一数字角标 -->
     <view class="section-header">
       <view class="tab-switch-row">
         <view 
           v-if="!userStore.isHeadNurse"
           :class="['scope-tab', patientFilterScope === 'my' ? 'active' : '']"
-          @tap="patientFilterScope = 'my'"
+          @tap="switchScope('my')"
         >
-          <text>我管辖</text>
-          <text class="tab-count">({{ myPatientsCount }})</text>
+          <text class="tab-label">我管辖</text>
+          <text class="tab-badge">{{ myPatientsCount }}</text>
         </view>
         <view 
           :class="['scope-tab', patientFilterScope === 'all' ? 'active' : '']"
-          @tap="patientFilterScope = 'all'"
+          @tap="switchScope('all')"
         >
-          <text>{{ userStore.isHeadNurse ? '全部病患' : '全部' }}</text>
-          <text class="tab-count">({{ allPatientsCount }})</text>
+          <text class="tab-label">{{ userStore.isHeadNurse ? '全部病患' : '全部' }}</text>
+          <text class="tab-badge">{{ allPatientsCount }}</text>
         </view>
         <view 
           :class="['scope-tab', 'tab-alert', patientFilterScope === 'abnormal' ? 'active alert-active' : '']"
-          @tap="patientFilterScope = 'abnormal'"
+          @tap="switchScope('abnormal')"
         >
-          <text class="alert-icon-text">▲ 异常</text>
-          <text :class="['tab-count', abnormalPatientsCount > 0 ? 'has-alert' : '']">({{ abnormalPatientsCount }})</text>
+          <text class="tab-label">异常</text>
+          <text :class="['tab-badge', 'badge-alert', abnormalPatientsCount > 0 ? 'has-alert' : '']">{{ abnormalPatientsCount }}</text>
+        </view>
+        <view
+          :class="['scope-tab', patientFilterScope === 'discharged_today' ? 'active' : '']"
+          @tap="switchScope('discharged_today')"
+        >
+          <text class="tab-label">今出区</text>
+        </view>
+        <view
+          :class="['scope-tab', patientFilterScope === 'discharged_month' ? 'active' : '']"
+          @tap="switchScope('discharged_month')"
+        >
+          <text class="tab-label">全出区</text>
         </view>
       </view>
     </view>
 
-    <!-- 检索：先按人找（姓名/床号/住院号），再按临床条件收窄 -->
+    <!-- 2. 融合式搜索 + 筛选条 -->
     <view class="filter-bar">
       <view class="search-box">
         <text class="search-icon">🔍</text>
@@ -234,15 +267,17 @@
         <view class="search-clear" v-if="keyword" @tap="keyword = ''">
           <text>✕</text>
         </view>
-      </view>
-      <view
-        :class="['filter-entry', (filterPanelOpen || activeFilterCount > 0) ? 'active' : '']"
-        hover-class="filter-entry-hover"
-        @tap="filterPanelOpen = !filterPanelOpen"
-      >
-        <text class="fe-text">筛选</text>
-        <text class="fe-badge" v-if="activeFilterCount > 0">{{ activeFilterCount }}</text>
-        <text class="fe-caret">{{ filterPanelOpen ? '▲' : '▼' }}</text>
+        <view class="search-divider" v-if="!isDischargedScope"></view>
+        <view
+          v-if="!isDischargedScope"
+          :class="['filter-entry', (filterPanelOpen || activeFilterCount > 0) ? 'active' : '']"
+          hover-class="filter-entry-hover"
+          @tap="filterPanelOpen = !filterPanelOpen"
+        >
+          <text class="fe-text">筛选</text>
+          <text class="fe-badge" v-if="activeFilterCount > 0">{{ activeFilterCount }}</text>
+          <text class="fe-caret">{{ filterPanelOpen ? '▲' : '⌄' }}</text>
+        </view>
       </view>
     </view>
 
@@ -347,20 +382,72 @@
       </view>
     </view>
 
-    <!-- 结果行：筛选后人数 / 病区总人数，避免护士以为病人少了 -->
-    <view class="result-line" v-if="loadState === 'ready' && patientList.length > 0">
-      <text class="result-main" v-if="hasAnyFilter">
-        筛选后 <text class="result-num">{{ filteredPatients.length }}</text> 人
+    <!-- 3. 摘要行：共 X 位患者 + 右侧红点异常提示 -->
+    <view class="result-line" v-if="isDischargedScope">
+      <text class="result-main">
+        {{ patientFilterScope === 'discharged_today' ? '今出区' : '全出区' }} <text class="result-num">{{ filteredDischargedList.length }}</text> 位患者
       </text>
-      <text class="result-main" v-else>共 <text class="result-num">{{ filteredPatients.length }}</text> 人</text>
-      <text class="result-sub" v-if="hasAnyFilter">全部 {{ patientList.length }} 人</text>
+      <text class="result-sub">{{ patientFilterScope === 'discharged_today' ? '今日24点前' : '近一个月内' }}</text>
+    </view>
+    <view class="result-line" v-else-if="loadState === 'ready' && patientList.length > 0">
+      <view class="result-left">
+        <text class="result-main" v-if="hasAnyFilter">
+          筛选后 <text class="result-num">{{ filteredPatients.length }}</text> 位患者
+        </text>
+        <text class="result-main" v-else>共 <text class="result-num">{{ filteredPatients.length }}</text> 位患者</text>
+        <text class="result-sub" v-if="hasAnyFilter"> / 全部 {{ patientList.length }} 位</text>
+      </view>
+      <view class="result-abnormal" v-if="filteredAbnormalCount > 0" @tap="switchScope('abnormal')">
+        <text class="result-dot">●</text>
+        <text>其中 {{ filteredAbnormalCount }} 位异常</text>
+      </view>
     </view>
 
     <view id="list-anchor"></view>
 
+    <!-- 出区 / 出院列表视图（今出区 / 全出区） -->
+    <view class="patient-list" v-if="isDischargedScope">
+      <view v-if="dischargedLoading" class="empty-tip">正在加载出区记录...</view>
+      <template v-else-if="filteredDischargedList.length > 0">
+        <view
+          class="patient-card discharged-card"
+          v-for="item in filteredDischargedList"
+          :key="item.id"
+          @tap="goToDischargedDetail(item)"
+        >
+          <view class="card-top">
+            <view class="card-top-left">
+              <view class="bed-badge discharged-bed">{{ item.bedNo || '-' }}</view>
+              <view class="patient-identity">
+                <text class="patient-name">{{ item.patientName }}</text>
+                <text class="hospital-no">住院号 {{ item.hospitalNo || '-' }}</text>
+              </view>
+            </view>
+            <view class="status-tags">
+              <view :class="['tag', item.dischargeType === 'TRANSFERRED_OUT' ? 'transferred-out' : 'discharged-tag']">
+                <text>{{ item.statusText }}</text>
+              </view>
+            </view>
+          </view>
+          <view class="nurse-line">
+            <text class="nurse-label">原责任护士：</text>
+            <text class="nurse-val">{{ item.dutyNurseName || '未分配' }}</text>
+            <text class="discharged-time-txt">出区时间：{{ formatDischargeTime(item.dischargeTime) }}</text>
+          </view>
+          <view class="diag-line" v-if="item.diagnosis">诊断：{{ item.diagnosis }}</view>
+          <view class="discharged-lock-tip">
+            {{ item.dischargeType === 'TRANSFERRED_OUT' ? '🔒 已转出本科室，禁止后续任何操作' : '🔒 已办理出院归档（只读记录）' }}
+          </view>
+        </view>
+      </template>
+      <view class="empty-box" v-else>
+        <text class="empty-alert-title">{{ patientFilterScope === 'discharged_today' ? '今日24点前暂无出区病患' : '近一个月内暂无出区病患' }}</text>
+      </view>
+    </view>
+
     <!-- 病人列表：加载 / 失败 / 空 三态区分，避免把断网显示成「没有病人」 -->
     <StateView
-      v-if="loadState === 'loading'"
+      v-else-if="loadState === 'loading'"
       state="loading"
       :skeleton-rows="4"
     />
@@ -408,7 +495,18 @@
               <text class="tag-dot"></text>
               <text>已绑微信</text>
             </view>
+            <view class="tag transfer-in" v-if="p.admissionType === 'TRANSFER_IN'">
+              <text>他科转入</text>
+            </view>
+            <view class="tag emergency" v-else-if="p.admissionType === 'EMERGENCY'">
+              <text>急诊</text>
+            </view>
           </view>
+        </view>
+
+        <view class="source-ward-line" v-if="p.admissionType === 'TRANSFER_IN' && p.sourceWardName">
+          <text class="sw-label">来源科室：</text>
+          <text class="sw-val">{{ p.sourceWardName }}（他科转入）</text>
         </view>
 
         <view class="nurse-line">
@@ -812,6 +910,22 @@
     </view>
     </template>
 
+    <!-- 转科申请 / 调床弹窗 -->
+    <BedTransferModal
+      :visible="showTransferModal"
+      :patient="transferTargetPatient"
+      @close="showTransferModal = false"
+      @success="onBedTransferSuccess"
+    />
+
+    <!-- 目标责任护士确认转科弹窗 -->
+    <BedTransferConfirmModal
+      :visible="showConfirmTransferModal"
+      :transfer-item="confirmTransferItem"
+      @close="showConfirmTransferModal = false"
+      @success="onConfirmTransferSuccess"
+    />
+
     <!-- 底部角色定制导航栏 -->
     <CustomTabBar current="index" />
   </view>
@@ -822,18 +936,21 @@ import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { onPullDownRefresh, onShow, onHide, onUnload, onPageScroll } from '@dcloudio/uni-app'
 import { useUserStore } from '../../stores/user'
 import { getWardsApi, getWardOverviewApi, createWardApi } from '../../api/ward'
-import { getBedsByWardApi, createBedApi } from '../../api/bed'
-import { getPatientsApi, createPatientApi, assignNurseApi, dischargePatientApi } from '../../api/patient'
+import { getBedsByWardApi, createBedApi, getPendingConfirmTransfersApi } from '../../api/bed'
+import { getPatientsApi, createPatientApi, assignNurseApi, dischargePatientApi, getDischargedPatientsApi } from '../../api/patient'
 import { getActiveNursesApi } from '../../api/auth'
 import { getMyAssignmentsApi, claimMyDutyBedsApi } from '../../api/nurse'
 import { getCorrectionRequestsApi, handleCorrectionRequestApi, rejectCorrectionRequestApi } from '../../api/record'
 import { getShiftHandoverPendingApi } from '../../api/handover'
 import { formatDate, formatSinceLastRecord } from '../../utils/date'
+import { compareBedNo } from '../../utils/bedSort'
 import { syncRoleTabBar } from '../../utils/tabbar'
 import { queueCount, failedQueueCount, getQueue, discardQueueItem, retryAllFailed, flushQueue } from '../../utils/offline'
 import CustomTabBar from '../../components/CustomTabBar.vue'
 import StateView from '../../components/StateView.vue'
 import PatientCreateModal from '../../components/PatientCreateModal.vue'
+import BedTransferModal from '../../components/BedTransferModal.vue'
+import BedTransferConfirmModal from '../../components/BedTransferConfirmModal.vue'
 
 const userStore = useUserStore()
 const wardList = ref([])
@@ -1182,7 +1299,14 @@ function matchNurse(p) {
 }
 
 const filteredPatients = computed(() => {
-  return scopePatients.value.filter(p => matchKeyword(p) && matchIoRange(p) && matchNursing(p) && matchNurse(p))
+  return scopePatients.value
+    .filter(p => matchKeyword(p) && matchIoRange(p) && matchNursing(p) && matchNurse(p))
+    .slice()
+    .sort((a, b) => compareBedNo(a.bedNo, b.bedNo))
+})
+
+const filteredAbnormalCount = computed(() => {
+  return filteredPatients.value.filter(p => p.isAbnormal).length
 })
 
 // 兼容原有「床旁连录队列」等逻辑：displayPatientList 仍是筛选后的完整名单，不含分页
@@ -1422,10 +1546,148 @@ function recordPulseText(p) {
 }
 
 // 卡片「更多」：低频操作收进 ActionSheet，避免误触出院
+const showTransferModal = ref(false)
+const transferTargetPatient = ref(null)
+const pendingConfirmList = ref([])
+const showConfirmTransferModal = ref(false)
+const confirmTransferItem = ref(null)
+const dischargedList = ref([])
+const dischargedLoading = ref(false)
+
+const isDischargedScope = computed(() => {
+  return patientFilterScope.value === 'discharged_today' || patientFilterScope.value === 'discharged_month'
+})
+
+const filteredDischargedList = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  const base = dischargedList.value || []
+  const list = !kw
+    ? base
+    : base.filter(item => {
+        const hay = [item.patientName, item.bedNo, item.hospitalNo, item.toWardName, item.toBedNo]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        return hay.includes(kw)
+      })
+  return list.slice()
+})
+
+function formatDischargeTime(val) {
+  if (!val) return '-'
+  return String(val).replace('T', ' ').slice(0, 16)
+}
+
+function goToDischargedDetail(item) {
+  if (!item?.patientId) return
+  const statusParam = encodeURIComponent(item.statusText || '')
+  uni.navigateTo({
+    url: `/pages/patient/detail?patientId=${item.patientId}&readonly=1&wardId=${item.wardId || ''}&dischargeStatus=${statusParam}`
+  })
+}
+
+async function switchScope(scope) {
+  patientFilterScope.value = scope
+  if (scope === 'discharged_today' || scope === 'discharged_month') {
+    await loadDischargedList(scope === 'discharged_today' ? 'today' : 'month')
+  }
+}
+
+async function loadDischargedList(range) {
+  const wardId = currentWard.value?.id
+  if (!wardId) return
+  dischargedLoading.value = true
+  try {
+    const list = await getDischargedPatientsApi(wardId, range)
+    dischargedList.value = list || []
+  } catch (e) {
+    dischargedList.value = []
+  } finally {
+    dischargedLoading.value = false
+  }
+}
+
+async function loadPendingConfirm(wardId) {
+  if (!wardId || userStore.isPatient) return
+  try {
+    const list = await getPendingConfirmTransfersApi(wardId)
+    pendingConfirmList.value = list || []
+  } catch (e) {
+    pendingConfirmList.value = []
+  }
+}
+
+function openConfirmTransferModal(item) {
+  if (!item?.isForMe) {
+    uni.showToast({
+      title: item?.confirmNurseName ? `待目标床责任护士（${item.confirmNurseName}）确认` : '暂无确认权限',
+      icon: 'none'
+    })
+    return
+  }
+  confirmTransferItem.value = item
+  showConfirmTransferModal.value = true
+}
+
+function onConfirmTransferSuccess(res) {
+  showConfirmTransferModal.value = false
+  uni.showToast({ title: res?.message || '已确认接收', icon: 'success' })
+  if (currentWard.value?.id) {
+    loadWardData(currentWard.value.id)
+  }
+}
+
+function canTransferBed(p) {
+  if (!p) return false
+  if (userStore.isHeadNurse) return true
+  const role = userStore.userInfo?.role || userStore.role
+  if (role === 'HEAD_NURSE' || role === 'HOSPITAL_ADMIN' || role === 'SUPER_ADMIN') return true
+  return !!p.isMyDuty
+}
+
+function openTransferModal(p) {
+  transferTargetPatient.value = p
+  showTransferModal.value = true
+}
+
+function onBedTransferSuccess(res) {
+  showTransferModal.value = false
+  if (!res) return
+  if (res.status === 'APPLIED') {
+    const pid = res.patientId
+    const sameWard = currentWard.value && Number(res.toWardId) === Number(currentWard.value.id)
+    if (sameWard) {
+      patientList.value = patientList.value
+        .map(item => (item.id === pid ? { ...item, bedId: res.toBedId, bedNo: res.toBedNo } : item))
+        .sort((a, b) => compareBedNo(a.bedNo, b.bedNo))
+      uni.showToast({ title: `已调至 ${res.toBedNo}`, icon: 'success' })
+    } else {
+      patientList.value = patientList.value.filter(item => item.id !== pid)
+      uni.showToast({ title: `已调至 ${res.toWardName || ''} ${res.toBedNo}`, icon: 'success' })
+    }
+    if (currentWard.value?.id) {
+      loadWardData(currentWard.value.id)
+    }
+  } else if (res.status === 'PENDING_CONFIRM') {
+    uni.showToast({ title: res.message || '已提交，待目标责任护士确认', icon: 'none', duration: 2800 })
+    if (currentWard.value?.id) {
+      loadPendingConfirm(currentWard.value.id)
+    }
+  } else {
+    uni.showToast({ title: res.message || `已预约调至 ${res.toBedNo}`, icon: 'none', duration: 2600 })
+  }
+}
+
 function openMoreActions(p) {
   const itemList = ['记补液', '查看流水详情']
+  if (canTransferBed(p)) {
+    itemList.push('转科申请')
+  }
   if (userStore.isHeadNurse) {
-    itemList.push('分配责任护士', '办理出院')
+    itemList.push('分配责任护士')
+  }
+  if (userStore.isHeadNurse || p.isMyDuty) {
+    itemList.push('办理出院')
   }
   uni.showActionSheet({
     itemList,
@@ -1435,6 +1697,8 @@ function openMoreActions(p) {
         handleCardInfusion(p)
       } else if (label === '查看流水详情') {
         goToDetail(p.id)
+      } else if (label === '转科申请') {
+        openTransferModal(p)
       } else if (label === '分配责任护士') {
         openAssignModal(p)
       } else if (label === '办理出院') {
@@ -1655,10 +1919,14 @@ async function loadWardData(wardId) {
   try {
     const data = await getWardOverviewApi(wardId)
     overview.value = data
-    patientList.value = data.patients || []
+    patientList.value = (data.patients || []).slice().sort((a, b) => compareBedNo(a.bedNo, b.bedNo))
     loadState.value = 'ready'
     loadCorrections(wardId)
     loadPendingHandover(wardId)
+    loadPendingConfirm(wardId)
+    if (isDischargedScope.value) {
+      loadDischargedList(patientFilterScope.value === 'discharged_today' ? 'today' : 'month')
+    }
   } catch (e) {
     console.error(e)
     // 只有首次加载（还没有任何数据）才整页报错，刷新失败保留旧数据
@@ -2366,18 +2634,19 @@ onPullDownRefresh(async () => {
 }
 
 .section-header {
-  margin: 20rpx 0 16rpx 0;
+  margin: 20rpx 0 14rpx 0;
   width: 100%;
 }
 
 .tab-switch-row {
   display: flex;
+  align-items: center;
   width: 100%;
   box-sizing: border-box;
   background: #f1f5f9;
-  border-radius: 36rpx;
+  border-radius: 22rpx;
   padding: 6rpx;
-  gap: 8rpx;
+  gap: 4rpx;
 }
 
 .scope-tab {
@@ -2385,49 +2654,57 @@ onPullDownRefresh(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24rpx;
-  color: #64748b;
-  padding: 12rpx 0;
-  border-radius: 30rpx;
+  font-size: 23rpx;
+  color: #475569;
+  padding: 13rpx 4rpx;
+  border-radius: 18rpx;
   transition: all 0.2s;
   white-space: nowrap;
+  gap: 6rpx;
 }
 
 .scope-tab.active {
   background: #ffffff;
-  color: #1677ff;
-  font-weight: bold;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
+  color: #2563eb;
+  font-weight: 700;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.08);
 }
 
-.scope-tab.tab-alert {
-  color: #cf1322;
+.tab-badge {
+  min-width: 30rpx;
+  height: 30rpx;
+  padding: 0 8rpx;
+  border-radius: 999rpx;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 20rpx;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.scope-tab.active .tab-badge {
+  background: #dbeafe;
+  color: #2563eb;
+}
+
+.tab-badge.badge-alert {
+  background: #fee2e2;
+  color: #ef4444;
 }
 
 .scope-tab.tab-alert.alert-active {
-  background: #ff4d4f !important;
-  color: #ffffff !important;
-  font-weight: bold;
-  box-shadow: 0 4rpx 12rpx rgba(255, 77, 79, 0.35);
+  background: #ffffff !important;
+  color: #ef4444 !important;
+  font-weight: 700;
+  box-shadow: 0 2rpx 8rpx rgba(239, 68, 68, 0.14);
 }
 
-.alert-icon-text {
-  color: inherit;
-  margin-right: 4rpx;
-}
-
-.tab-count {
-  margin-left: 4rpx;
-  font-size: 22rpx;
-}
-
-.tab-count.has-alert {
-  font-weight: bold;
-  color: #ff4d4f;
-}
-
-.scope-tab.tab-alert.alert-active .tab-count.has-alert {
-  color: #ffffff !important;
+.scope-tab.tab-alert.alert-active .tab-badge.badge-alert {
+  background: #fee2e2 !important;
+  color: #ef4444 !important;
 }
 
 .section-title {
@@ -2436,12 +2713,11 @@ onPullDownRefresh(async () => {
   color: #262626;
 }
 
-/* ===== 检索与筛选 ===== */
+/* ===== 检索与筛选（融合式一体圆角条） ===== */
 .filter-bar {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  margin: 18rpx 0 0 0;
+  margin: 14rpx 0 0 0;
 }
 
 .search-box {
@@ -2449,31 +2725,30 @@ onPullDownRefresh(async () => {
   min-width: 0;
   display: flex;
   align-items: center;
-  height: 72rpx;
-  padding: 0 22rpx;
-  background: #ffffff;
-  border: 1rpx solid #e8eef7;
-  border-radius: 36rpx;
-  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.03);
+  height: 78rpx;
+  padding: 0 20rpx 0 24rpx;
+  background: #f1f5f9;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 22rpx;
 }
 
 .search-icon {
-  font-size: 22rpx;
-  margin-right: 10rpx;
-  opacity: 0.55;
+  font-size: 24rpx;
+  margin-right: 12rpx;
+  opacity: 0.5;
 }
 
 .search-input {
   flex: 1;
   min-width: 0;
-  height: 72rpx;
-  font-size: 24rpx;
+  height: 78rpx;
+  font-size: 25rpx;
   color: #1f2329;
 }
 
 .search-ph {
-  font-size: 24rpx;
-  color: #a8b6c9;
+  font-size: 25rpx;
+  color: #94a3b8;
 }
 
 .search-clear {
@@ -2481,12 +2756,20 @@ onPullDownRefresh(async () => {
   height: 32rpx;
   margin-left: 8rpx;
   border-radius: 50%;
-  background: #eef2f7;
+  background: #e2e8f0;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 18rpx;
-  color: #8fa4bf;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.search-divider {
+  width: 2rpx;
+  height: 30rpx;
+  background: #cbd5e1;
+  margin: 0 18rpx;
   flex-shrink: 0;
 }
 
@@ -2495,24 +2778,25 @@ onPullDownRefresh(async () => {
   display: flex;
   align-items: center;
   gap: 6rpx;
-  height: 72rpx;
-  padding: 0 22rpx;
-  background: #ffffff;
-  border: 1rpx solid #e8eef7;
-  border-radius: 36rpx;
-  font-size: 24rpx;
-  color: #334155;
+  height: 78rpx;
+  padding: 0 6rpx;
+  background: transparent;
+  font-size: 25rpx;
+  color: #2563eb;
+  font-weight: 600;
 }
 
 .filter-entry.active {
-  background: #eef5ff;
-  border-color: #b9d6ff;
-  color: #1677ff;
-  font-weight: bold;
+  color: #1d4ed8;
 }
 
 .filter-entry-hover {
-  opacity: 0.85;
+  opacity: 0.75;
+}
+
+.fe-caret {
+  font-size: 22rpx;
+  line-height: 1;
 }
 
 .fe-badge {
@@ -2520,7 +2804,7 @@ onPullDownRefresh(async () => {
   height: 30rpx;
   padding: 0 7rpx;
   border-radius: 15rpx;
-  background: #1677ff;
+  background: #2563eb;
   color: #ffffff;
   font-size: 19rpx;
   font-weight: bold;
@@ -2742,14 +3026,45 @@ onPullDownRefresh(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 18rpx 4rpx 0 4rpx;
-  font-size: 21rpx;
-  color: #8fa4bf;
+  margin: 20rpx 4rpx 4rpx 4rpx;
+  padding-bottom: 16rpx;
+  border-bottom: 1rpx solid #eef2f7;
+  font-size: 25rpx;
+  color: #1e293b;
+}
+
+.result-left {
+  display: flex;
+  align-items: baseline;
+}
+
+.result-main {
+  font-weight: 600;
+  color: #0f172a;
 }
 
 .result-num {
-  color: #1677ff;
-  font-weight: bold;
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.result-sub {
+  font-size: 23rpx;
+  color: #64748b;
+}
+
+.result-abnormal {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 24rpx;
+  color: #ef4444;
+  font-weight: 500;
+}
+
+.result-dot {
+  font-size: 16rpx;
+  line-height: 1;
 }
 
 /* ===== 右侧悬浮分页轨道 ===== */
@@ -4603,5 +4918,147 @@ onPullDownRefresh(async () => {
   font-size: 25rpx;
   color: #374151;
   line-height: 1.45;
+}
+
+.transfer-confirm-banner {
+  margin: 16rpx 24rpx 0;
+  background: #fffbeb;
+  border: 2rpx solid #f59e0b;
+  border-radius: 18rpx;
+  padding: 18rpx 20rpx;
+  box-shadow: 0 6rpx 18rpx rgba(245, 158, 11, 0.14);
+}
+
+.tcb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+  gap: 12rpx;
+}
+
+.tcb-badge {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #b45309;
+}
+
+.tcb-hint {
+  font-size: 21rpx;
+  color: #92400e;
+}
+
+.tcb-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14rpx 16rpx;
+  border-radius: 12rpx;
+  background: #ffffff;
+  border: 1rpx solid #fde68a;
+  margin-top: 8rpx;
+}
+
+.tcb-item.highlight-me {
+  border-color: #f59e0b;
+  background: #fef3c7;
+}
+
+.tcb-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.tcb-patient {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tcb-sub {
+  font-size: 21rpx;
+  color: #64748b;
+}
+
+.tcb-action-btn {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #ffffff;
+  background: #d97706;
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+  margin-left: 12rpx;
+}
+
+.tcb-wait-tag {
+  font-size: 21rpx;
+  color: #94a3b8;
+  flex-shrink: 0;
+  margin-left: 12rpx;
+}
+
+.tag.transfer-in {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
+.tag.emergency {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.tag.transferred-out {
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1rpx solid #fed7aa;
+}
+
+.tag.discharged-tag {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.source-ward-line {
+  display: flex;
+  align-items: center;
+  font-size: 23rpx;
+  margin-top: 6rpx;
+  padding: 6rpx 12rpx;
+  background: #faf5ff;
+  border-radius: 8rpx;
+  color: #6b21a8;
+}
+
+.sw-label {
+  color: #7e22ce;
+  font-weight: 600;
+}
+
+.discharged-card {
+  opacity: 0.92;
+  background: #fafbfc;
+}
+
+.discharged-bed {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.discharged-time-txt {
+  margin-left: auto;
+  font-size: 21rpx;
+  color: #64748b;
+}
+
+.discharged-lock-tip {
+  margin-top: 12rpx;
+  padding-top: 10rpx;
+  border-top: 1rpx dashed #e2e8f0;
+  font-size: 22rpx;
+  color: #94a3b8;
 }
 </style>
