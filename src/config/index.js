@@ -44,7 +44,7 @@ export function setBaseUrl(url) {
 
 export const BASE_URL = FALLBACK_BASE_URL
 
-export const APP_VERSION = readEnv('VITE_APP_VERSION', '2.1.0')
+export const APP_VERSION = readEnv('VITE_APP_VERSION', '2.0.1')
 
 // 是否展示演示数据（演示工号、示例患者），生产构建必须为 false
 export const SHOW_DEMO = readEnv('VITE_SHOW_DEMO', 'false') === 'true'
