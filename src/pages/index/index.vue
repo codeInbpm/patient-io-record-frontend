@@ -4,7 +4,9 @@
     <view class="guest-home" v-if="!userStore.token || !userStore.isBound">
       <view class="guest-hero">
         <view class="guest-hero-top">
-          <view class="guest-logo">💧</view>
+          <view class="guest-logo">
+            <AppIcon name="droplet" :size="52" color="#FFFFFF" />
+          </view>
           <view class="guest-hero-info">
             <text class="guest-title">夜婷护记</text>
             <text class="guest-subtitle">住院病患液体平衡监测与 24h 出入量记录工作台</text>
@@ -30,22 +32,22 @@
         <view class="guest-card-title">核心护理功能</view>
         <view class="guest-feature-grid">
           <view class="guest-feature-item" @tap="handleGuestFeatureTap">
-            <text class="gf-icon">💧</text>
+            <view class="gf-icon-box"><AppIcon name="droplet" :size="36" color="#2B6DE5" /></view>
             <text class="gf-name">24h 出入量录入</text>
             <text class="gf-desc">饮水、输液、尿量、引流液快捷记账</text>
           </view>
           <view class="guest-feature-item" @tap="handleGuestFeatureTap">
-            <text class="gf-icon">⚠️</text>
+            <view class="gf-icon-box gf-icon-box--warn"><AppIcon name="alert-triangle" :size="36" color="#FAAD14" /></view>
             <text class="gf-name">液体平衡预警</text>
             <text class="gf-desc">少尿、无尿及出入失衡自动标红提醒</text>
           </view>
           <view class="guest-feature-item" @tap="handleGuestFeatureTap">
-            <text class="gf-icon">📅</text>
+            <view class="gf-icon-box"><AppIcon name="calendar" :size="36" color="#2B6DE5" /></view>
             <text class="gf-name">排班与补液监护</text>
             <text class="gf-desc">病区班次查询与输液进度实时跟踪</text>
           </view>
           <view class="guest-feature-item" @tap="handleGuestFeatureTap">
-            <text class="gf-icon">📒</text>
+            <view class="gf-icon-box"><AppIcon name="book-open" :size="36" color="#2B6DE5" /></view>
             <text class="gf-name">活页交接班</text>
             <text class="gf-desc">特殊事项汇总、接班签名留痕追溯</text>
           </view>
@@ -83,11 +85,11 @@
       <view class="top-meta">
         <view class="ward-selector" @tap="openWardPicker">
           <text class="ward-name">{{ currentWard?.wardName || '选择病区' }}</text>
-          <text class="arrow-down">▼</text>
+          <AppIcon name="chevron-down" :size="28" color="rgba(255,255,255,0.88)" />
         </view>
         <view class="header-actions">
           <view class="add-patient-btn" @tap.stop="openAddPatientModal">
-            <text class="add-plus">＋</text>
+            <AppIcon name="plus" :size="26" color="#2B6DE5" />
             <text>建档</text>
           </view>
           <view class="role-pill" :class="userStore.isHeadNurse ? 'head' : 'nurse'">
@@ -98,66 +100,88 @@
 
       <view class="stats-row" v-if="overview">
         <view class="stat-item clickable" @tap="toggleHeaderScope">
-          <text class="stat-num">{{ headerPatientCount }}</text>
+          <text class="stat-num u-num">{{ headerPatientCount }}</text>
           <text class="stat-label">{{ headerPatientLabel }}</text>
         </view>
         <view class="stat-item">
-          <text class="stat-num color-in">{{ headerIntake }}</text>
+          <text class="stat-num u-num color-in">{{ headerIntake }}</text>
           <text class="stat-label">{{ isWardScope ? '今日总入(ml)' : '我负责入(ml)' }}</text>
         </view>
         <view class="stat-item">
-          <text class="stat-num color-out">{{ headerOutput }}</text>
+          <text class="stat-num u-num color-out">{{ headerOutput }}</text>
           <text class="stat-label">{{ isWardScope ? '今日总出(ml)' : '我负责出(ml)' }}</text>
         </view>
         <view class="stat-item clickable" @tap="patientFilterScope = 'abnormal'">
-          <text class="stat-num color-danger">{{ overview.abnormalCount || 0 }}</text>
+          <text class="stat-num u-num color-danger">{{ overview.abnormalCount || 0 }}</text>
           <text class="stat-label">异常报警</text>
         </view>
       </view>
 
       <!-- 漏记哨兵：没有数据，整个系统就没有价值，这条必须最显眼 -->
       <view class="missed-banner" v-if="missedPatientsCount > 0" @tap="toggleMissedFilter">
-        <text class="missed-icon">⏰</text>
+        <AppIcon name="rich-clock" :size="34" class="missed-icon-svg" />
         <text class="missed-text">{{ missedBannerText }}</text>
-        <text class="missed-action">{{ patientFilterScope === 'missed' ? '取消筛选' : '查看名单 ›' }}</text>
+        <view class="missed-action-wrap">
+          <text class="missed-action">{{ patientFilterScope === 'missed' ? '取消筛选' : '查看名单' }}</text>
+          <AppIcon v-if="patientFilterScope !== 'missed'" name="chevron-right" :size="24" color="#D48806" />
+        </view>
       </view>
 
       <!-- 患者反馈：数据错了要核对，症状上报更要立刻看 -->
       <view class="correction-banner" v-if="correctionList.length > 0" @tap="showCorrectionModal = true">
-        <text class="correction-icon">{{ symptomCount > 0 ? '⚠️' : '📝' }}</text>
+        <AppIcon :name="symptomCount > 0 ? 'alert-triangle' : 'pen'" :size="28" color="#FA5151" class="correction-icon-svg" />
         <text class="correction-text">{{ correctionBannerText }}</text>
-        <text class="correction-action">去处理 ›</text>
+        <view class="correction-action-wrap">
+          <text class="correction-action">去处理</text>
+          <AppIcon name="chevron-right" :size="24" color="#FA5151" />
+        </view>
       </view>
 
       <!-- 弱网离线队列：让护士知道记录没有丢，支持查看失败原因与手动补传 -->
       <view class="offline-bar" v-if="offlinePending > 0" @tap="openOfflineModal">
-        <text class="offline-text">
-          📶 {{ offlinePending }} 条离线记录待处理{{ offlineFailed > 0 ? `（含 ${offlineFailed} 条失败）` : '' }}
-        </text>
-        <text class="offline-retry">查看/同步 ›</text>
+        <view class="offline-left">
+          <AppIcon name="clock" :size="26" color="#2B6DE5" />
+          <text class="offline-text">
+            {{ offlinePending }} 条离线记录待处理{{ offlineFailed > 0 ? `（含 ${offlineFailed} 条失败）` : '' }}
+          </text>
+        </view>
+        <view class="offline-right">
+          <text class="offline-retry">查看/同步</text>
+          <AppIcon name="chevron-right" :size="22" color="#2B6DE5" />
+        </view>
       </view>
 
       <!-- 快捷入口金刚区：我的排班 / 补液监护 / 活页交班本 / 接班签名 / 特殊交接本 -->
       <view class="quick-feature-bar">
         <view class="feature-capsule schedule" @tap="goToSchedule">
-          <text class="capsule-icon">📅</text>
+          <view class="capsule-icon-wrap">
+            <AppIcon name="rich-schedule" :size="44" />
+          </view>
           <text class="capsule-text">我的排班</text>
         </view>
         <view class="feature-capsule" @tap="goToInfusionList">
-          <text class="capsule-icon">💧</text>
+          <view class="capsule-icon-wrap">
+            <AppIcon name="rich-infusion" :size="44" />
+          </view>
           <text class="capsule-text">补液监护</text>
         </view>
         <view class="feature-capsule handover" @tap="goToBedSheet">
-          <text class="capsule-icon">📒</text>
+          <view class="capsule-icon-wrap">
+            <AppIcon name="rich-handover" :size="44" />
+          </view>
           <text class="capsule-text">活页交班</text>
         </view>
         <view class="feature-capsule sign" @tap="goToShiftReceive">
-          <text class="capsule-icon">🖊️</text>
+          <view class="capsule-icon-wrap">
+            <AppIcon name="rich-sign" :size="44" />
+          </view>
           <text class="capsule-text">接班签名</text>
           <text class="capsule-badge" v-if="pendingHandoverCount > 0">{{ pendingHandoverCount }}</text>
         </view>
         <view class="feature-capsule" @tap="goToSpecialHandover">
-          <text class="capsule-icon">📋</text>
+          <view class="capsule-icon-wrap">
+            <AppIcon name="rich-special" :size="44" />
+          </view>
           <text class="capsule-text">特殊事项</text>
         </view>
       </view>
@@ -167,7 +191,10 @@
     <view class="admin-action-bar" v-if="userStore.isHeadNurse">
       <view class="bar-header-row">
         <text class="bar-title">科室管理工作台</text>
-        <button class="m-btn small nurse-manage-btn" @tap="goToNurseManage">👩‍⚕️ 护士管理与排班</button>
+        <button class="m-btn small nurse-manage-btn" @tap="goToNurseManage">
+          <AppIcon name="user" :size="24" color="#2B6DE5" />
+          <text>护士管理与排班</text>
+        </button>
       </view>
       <view class="admin-btns">
         <button class="m-btn small outline" @tap="showAddWardModal = true">+ 新建病房</button>
@@ -178,11 +205,17 @@
     <!-- 护士当班管辖床位状态条（支持随时换班/认领床位） -->
     <view class="duty-bar-card" v-if="!userStore.isHeadNurse">
       <view class="duty-bar-left">
-        <text class="duty-badge">🩺 当班管辖</text>
+        <view class="duty-badge-row">
+          <AppIcon name="rich-stethoscope" :size="32" />
+          <text class="duty-badge">当班管辖</text>
+        </view>
         <text class="duty-text" v-if="myDutyBedNos.length > 0">
-          已认领 <text class="duty-num">{{ myDutyBedNos.length }}</text> 床
+          已认领 <text class="duty-num u-num">{{ myDutyBedNos.length }}</text> 床
         </text>
-        <text class="duty-text empty" v-else>⚠️ 暂未认领床位，请点击右侧选择</text>
+        <view class="duty-empty-row" v-else>
+          <AppIcon name="alert-triangle" :size="24" color="#FAAD14" />
+          <text class="duty-text empty">暂未认领床位，请点击右侧选择</text>
+        </view>
       </view>
       <view class="duty-bar-btns">
         <button class="duty-manage-btn" size="mini" @tap="openDutyBedModal">
@@ -194,7 +227,10 @@
     <!-- 待目标责任护士确认的转科申请（当日高亮提示） -->
     <view class="transfer-confirm-banner" v-if="pendingConfirmList.length > 0">
       <view class="tcb-header">
-        <text class="tcb-badge">🔔 待确认转科 ({{ pendingConfirmList.length }})</text>
+        <view class="tcb-badge-row">
+          <AppIcon name="rich-bell" :size="32" />
+          <text class="tcb-badge">待确认转科 ({{ pendingConfirmList.length }})</text>
+        </view>
         <text class="tcb-hint">目标床位已有患者或责任护士，请手动确认接收</text>
       </view>
       <view
@@ -207,7 +243,10 @@
           <text class="tcb-patient">{{ item.patientName }}（{{ item.fromWardName }} {{ item.fromBedNo }} → {{ item.toBedNo }}）</text>
           <text class="tcb-sub">原因：{{ item.reasonText }}{{ item.confirmNurseName ? ` · 责任护士：${item.confirmNurseName}` : '' }}</text>
         </view>
-        <view class="tcb-action-btn" v-if="item.isForMe">去确认 ›</view>
+        <view class="tcb-action-btn" v-if="item.isForMe">
+          <text>去确认</text>
+          <AppIcon name="chevron-right" :size="22" color="#FFFFFF" />
+        </view>
         <view class="tcb-wait-tag" v-else>待对方确认</view>
       </view>
     </view>
@@ -255,7 +294,7 @@
     <!-- 2. 融合式搜索 + 筛选条 -->
     <view class="filter-bar">
       <view class="search-box">
-        <text class="search-icon">🔍</text>
+        <AppIcon name="search" :size="30" color="#999999" class="search-icon-svg" />
         <input
           class="search-input"
           v-model="keyword"
@@ -265,7 +304,7 @@
           placeholder-class="search-ph"
         />
         <view class="search-clear" v-if="keyword" @tap="keyword = ''">
-          <text>✕</text>
+          <AppIcon name="close" :size="24" color="#999999" />
         </view>
         <view class="search-divider" v-if="!isDischargedScope"></view>
         <view
@@ -276,7 +315,7 @@
         >
           <text class="fe-text">筛选</text>
           <text class="fe-badge" v-if="activeFilterCount > 0">{{ activeFilterCount }}</text>
-          <text class="fe-caret">{{ filterPanelOpen ? '▲' : '⌄' }}</text>
+          <AppIcon :name="filterPanelOpen ? 'chevron-up' : 'chevron-down'" :size="22" :color="(filterPanelOpen || activeFilterCount > 0) ? '#2B6DE5' : '#666666'" />
         </view>
       </view>
     </view>
@@ -291,7 +330,7 @@
         @tap="clearFilter(c.key)"
       >
         <text>{{ c.text }}</text>
-        <text class="af-x">✕</text>
+        <AppIcon name="close" :size="20" color="#2B6DE5" />
       </view>
       <text class="af-reset" @tap="resetFilters">清空</text>
     </view>
@@ -436,7 +475,8 @@
           </view>
           <view class="diag-line" v-if="item.diagnosis">诊断：{{ item.diagnosis }}</view>
           <view class="discharged-lock-tip">
-            {{ item.dischargeType === 'TRANSFERRED_OUT' ? '🔒 已转出本科室，禁止后续任何操作' : '🔒 已办理出院归档（只读记录）' }}
+            <AppIcon name="shield-alert" :size="24" color="#999999" />
+            <text>{{ item.dischargeType === 'TRANSFERRED_OUT' ? '已转出本科室，禁止后续任何操作' : '已办理出院归档（只读记录）' }}</text>
           </view>
         </view>
       </template>
@@ -511,8 +551,14 @@
 
         <view class="nurse-line">
           <text class="nurse-label">责任护士：</text>
-          <text class="nurse-val" v-if="p.assignedNurseName">👩‍⚕️ {{ p.assignedNurseName }}</text>
-          <text class="nurse-none" v-else>⚠️ 暂未分配责任护士</text>
+          <view class="nurse-val-wrap" v-if="p.assignedNurseName">
+            <AppIcon name="user" :size="26" color="#2B6DE5" />
+            <text class="nurse-val">{{ p.assignedNurseName }}</text>
+          </view>
+          <view class="nurse-val-wrap" v-else>
+            <AppIcon name="alert-triangle" :size="26" color="#FAAD14" />
+            <text class="nurse-none">暂未分配责任护士</text>
+          </view>
           <!-- 护士长拥有分配护士按钮 -->
           <button 
             v-if="userStore.isHeadNurse" 
@@ -538,7 +584,7 @@
 
         <!-- 顶部黄色箭头临床警示条（清爽紧凑，仅上方给出警示） -->
         <view class="patient-alert-banner" v-if="p.isAbnormal">
-          <text class="alert-arrow">▲</text>
+          <AppIcon name="alert-triangle" :size="26" color="#FAAD14" class="alert-arrow-svg" />
           <text class="alert-title">临床警示：</text>
           <text class="alert-desc">{{ p.abnormalReason || '指标存在临床异常风险' }}</text>
         </view>
@@ -547,15 +593,15 @@
         <view class="io-summary-bar">
           <view class="io-col in">
             <text class="io-label">入量：</text>
-            <text class="io-val">{{ p.todayIntake || 0 }} ml</text>
+            <text class="io-val u-num">{{ p.todayIntake || 0 }} ml</text>
           </view>
           <view class="io-col out">
             <text class="io-label">出量：</text>
-            <text class="io-val">{{ p.todayOutput || 0 }} ml</text>
+            <text class="io-val u-num">{{ p.todayOutput || 0 }} ml</text>
           </view>
           <view class="io-col balance">
             <text class="io-label">净平衡：</text>
-            <text :class="['io-val', p.isBalanceAlert ? 'alert-red-text' : ((p.todayBalance || 0) >= 0 ? 'pos' : 'neg')]">
+            <text :class="['io-val', 'u-num', p.isBalanceAlert ? 'alert-red-text' : ((p.todayBalance || 0) >= 0 ? 'pos' : 'neg')]">
               {{ (p.todayBalance || 0) > 0 ? '+' : '' }}{{ p.todayBalance || 0 }} ml
             </text>
           </view>
@@ -574,35 +620,40 @@
             size="mini" 
             @tap="handleCardRecord(p, 'intake')"
           >
-            ＋ 记入量
+            <AppIcon name="plus" :size="24" :color="(p.isMyDuty || userStore.isHeadNurse) ? '#07C160' : '#BFBFBF'" />
+            <text>记入量</text>
           </button>
           <button 
             :class="['quick-btn', 'out', (p.isMyDuty || userStore.isHeadNurse) ? '' : 'btn-disabled']" 
             size="mini" 
             @tap="handleCardRecord(p, 'output')"
           >
-            ＋ 记出量
+            <AppIcon name="plus" :size="24" :color="(p.isMyDuty || userStore.isHeadNurse) ? '#D48806' : '#BFBFBF'" />
+            <text>记出量</text>
           </button>
-          <button class="quick-btn more" size="mini" @tap="openMoreActions(p)">更多 ⋯</button>
+          <button class="quick-btn more" size="mini" @tap="openMoreActions(p)">
+            <text>更多</text>
+            <AppIcon name="more" :size="26" color="#666666" />
+          </button>
         </view>
       </view>
 
       <view class="empty-tip" v-if="displayPatientList.length === 0">
         <!-- 有筛选条件时先说「没匹配」而不是「没病人」，否则护士会以为病区空了 -->
         <view class="empty-alert-box" v-if="hasAnyFilter && patientList.length > 0">
-          <text class="empty-alert-icon">🔍</text>
+          <view class="empty-icon-circle"><AppIcon name="search" :size="48" color="#2B6DE5" /></view>
           <text class="empty-alert-title">当前条件下没有患者</text>
           <text class="empty-alert-desc">{{ activeFilterText }}</text>
           <button class="m-btn small primary back-all-btn" @tap="resetFilters">清除筛选条件</button>
         </view>
         <view class="empty-alert-box" v-else-if="patientFilterScope === 'abnormal'">
-          <text class="empty-alert-icon">🎉</text>
+          <view class="empty-icon-circle empty-icon-circle--success"><AppIcon name="check-circle" :size="48" color="#07C160" /></view>
           <text class="empty-alert-title">当前病区暂无异常预警病患</text>
           <text class="empty-alert-desc">24小时少尿(＜400ml)、差值过大(＞1000ml)与高容量输液(＞3000ml)指标均处于安全范围</text>
           <button class="m-btn small primary back-all-btn" @tap="patientFilterScope = userStore.isHeadNurse ? 'all' : 'my'">返回查看病患列表</button>
         </view>
         <view class="empty-alert-box" v-else-if="patientFilterScope === 'missed'">
-          <text class="empty-alert-icon">✅</text>
+          <view class="empty-icon-circle empty-icon-circle--success"><AppIcon name="check-circle" :size="48" color="#07C160" /></view>
           <text class="empty-alert-title">{{ userStore.isHeadNurse ? '全部患者' : '我管辖的患者' }} 4 小时内均有记录</text>
           <text class="empty-alert-desc">当前没有需要补记的患者</text>
           <button class="m-btn small primary back-all-btn" @tap="patientFilterScope = userStore.isHeadNurse ? 'all' : 'my'">返回查看病患列表</button>
@@ -614,7 +665,7 @@
         <view v-else class="empty-nurse-box">
           <text class="empty-nurse-text" v-if="patientFilterScope === 'my'">您当前在管床位暂无在院病人，或尚未认领当班床位</text>
           <text class="empty-nurse-text" v-else>该病房暂无在院病人</text>
-          <button class="m-btn small primary empty-claim-btn" @tap="openDutyBedModal">👉 点击选择管辖床位</button>
+          <button class="m-btn small primary empty-claim-btn" @tap="openDutyBedModal">选择管辖床位</button>
           <button class="m-btn small outline empty-claim-btn" @tap="openAddPatientModal">＋ 建档录入病人</button>
         </view>
       </view>
@@ -635,7 +686,7 @@
           hover-class="rail-btn-hover"
           @tap="goPrevPage"
         >
-          <text>▲</text>
+          <AppIcon name="chevron-up" :size="24" :color="currentPage <= 1 ? '#CBD5E1' : '#666666'" />
         </view>
         <view class="rail-page">
           <text class="rail-cur">{{ currentPage }}</text>
@@ -646,7 +697,7 @@
           hover-class="rail-btn-hover"
           @tap="goNextPage"
         >
-          <text>▼</text>
+          <AppIcon name="chevron-down" :size="24" :color="currentPage >= totalPages ? '#CBD5E1' : '#666666'" />
         </view>
         <view class="rail-divider"></view>
         <view class="rail-size" hover-class="rail-btn-hover" @tap="choosePageSize">
@@ -743,7 +794,9 @@
       <view class="correction-modal" @tap.stop>
         <view class="cm-head">
           <text class="cm-title">离线待同步记录 ({{ offlineQueueList.length }})</text>
-          <text class="cm-close" @tap="showOfflineModal = false">✕</text>
+          <view class="cm-close" @tap="showOfflineModal = false">
+            <AppIcon name="close" :size="32" color="#999999" />
+          </view>
         </view>
         <view class="cm-tip">弱网或登录过期时记录会暂存在本机，带幂等保护不会重复入库。</view>
         <scroll-view scroll-y class="cm-body">
@@ -774,7 +827,9 @@
       <view class="correction-modal" @tap.stop>
         <view class="cm-head">
           <text class="cm-title">待处理 ({{ correctionList.length }})</text>
-          <text class="cm-close" @tap="showCorrectionModal = false">✕</text>
+          <view class="cm-close" @tap="showCorrectionModal = false">
+            <AppIcon name="close" :size="32" color="#999999" />
+          </view>
         </view>
         <view class="cm-tip">症状上报请到床边看；记录说记错的，点「确认无误」或「驳回」——驳回会从今天的出入量里移除，患者重新记。</view>
         <scroll-view scroll-y class="cm-body">
@@ -823,8 +878,13 @@
     <view class="modal-mask" v-if="showWardModal" @tap="showWardModal = false">
       <view class="ward-modal-box" @tap.stop>
         <view class="ward-modal-header">
-          <text class="ward-modal-title">🏥 切换病房/病区</text>
-          <text class="ward-modal-close" @tap="showWardModal = false">✕</text>
+          <view class="ward-modal-title-row">
+            <AppIcon name="hospital" :size="34" color="#2B6DE5" />
+            <text class="ward-modal-title">切换病房/病区</text>
+          </view>
+          <view class="ward-modal-close" @tap="showWardModal = false">
+            <AppIcon name="close" :size="32" color="#999999" />
+          </view>
         </view>
         <scroll-view scroll-y class="ward-modal-scroll">
           <view 
@@ -837,7 +897,7 @@
               <text class="w-name">{{ w.wardName }}</text>
               <text class="w-dept" v-if="w.department">({{ w.department }})</text>
             </view>
-            <text class="w-check" v-if="currentWard?.id === w.id">✓</text>
+            <AppIcon v-if="currentWard?.id === w.id" name="check" :size="30" color="#2B6DE5" />
           </view>
         </scroll-view>
       </view>
@@ -852,18 +912,21 @@
             <text class="pad-modal-title">选择管辖床位</text>
             <text class="pad-selected-pill">已选 {{ selectedDutyBedIds.length }} 床</text>
           </view>
-          <text class="pad-close-btn" @tap="showDutyBedModal = false">✕</text>
+          <view class="pad-close-btn" @tap="showDutyBedModal = false">
+            <AppIcon name="close" :size="34" color="#FFFFFF" />
+          </view>
         </view>
 
         <!-- 提示说明条 -->
         <view class="pad-notice-bar">
-          <text class="pad-notice-text">💡 勾选床位接班即可开始记录出入量，最后交班打勾者为该床位责任护士。</text>
+          <AppIcon name="rich-lightbulb" :size="32" class="pad-notice-icon" />
+          <text class="pad-notice-text">勾选床位接班即可开始记录出入量，最后交班打勾者为该床位责任护士。</text>
         </view>
 
         <!-- 搜索栏：支持按床号 / 姓名 / 在管护士快速查找 -->
         <view class="pad-search-bar">
           <view class="pad-search-box">
-            <text class="pad-search-icon">🔍</text>
+            <AppIcon name="search" :size="28" color="#999999" class="pad-search-icon-svg" />
             <input
               class="pad-search-input"
               v-model="dutyBedKeyword"
@@ -871,9 +934,11 @@
               placeholder-class="pad-search-ph"
               @input="onDutyBedSearchInput"
             />
-            <view class="pad-search-clear" v-if="dutyBedKeyword" @tap="clearDutyBedSearch">✕</view>
+            <view class="pad-search-clear" v-if="dutyBedKeyword" @tap="clearDutyBedSearch">
+              <AppIcon name="close" :size="20" color="#FFFFFF" />
+            </view>
           </view>
-          <text class="pad-search-count">共 {{ filteredDutyBedList.length }} 床</text>
+          <text class="pad-search-count u-num">共 {{ filteredDutyBedList.length }} 床</text>
         </view>
 
         <!-- 床位列表（分页展示） -->
@@ -885,11 +950,11 @@
               :class="['pad-bed-item', selectedDutyBedIds.includes(b.bedId) ? 'pad-item-checked' : '']"
               @tap="toggleDutyBed(b.bedId)"
             >
-              <view class="pad-bed-badge">{{ b.bedNo }}</view>
+              <view class="pad-bed-badge u-num">{{ b.bedNo }}</view>
               <view class="pad-bed-content">
                 <view class="pad-bed-line1">
                   <text :class="['pad-patient-chip', !b.patientId ? 'chip-empty' : '']">
-                    {{ b.patientName || '空床' }}
+                    {{ b.patientName || '（空床）' }}
                   </text>
                 </view>
                 <view class="pad-bed-line2" v-if="b.currentNurseName">
@@ -898,7 +963,7 @@
               </view>
               <view class="pad-checkbox-col">
                 <view :class="['pad-checkbox-square', selectedDutyBedIds.includes(b.bedId) ? 'checked' : '']">
-                  <text v-if="selectedDutyBedIds.includes(b.bedId)" class="pad-check-v">✓</text>
+                  <AppIcon v-if="selectedDutyBedIds.includes(b.bedId)" name="check" :size="24" color="#FFFFFF" />
                 </view>
               </view>
             </view>
@@ -912,10 +977,11 @@
         <!-- 分页栏 -->
         <view class="pad-pager-bar" v-if="filteredDutyBedList.length > 0">
           <view class="pad-size-picker" hover-class="pad-size-hover" @tap="chooseDutyBedPageSize">
-            <text class="pad-size-num">{{ dutyBedPageSize }}</text>
-            <text class="pad-size-unit">条/页 ▾</text>
+            <text class="pad-size-num u-num">{{ dutyBedPageSize }}</text>
+            <text class="pad-size-unit">条/页</text>
+            <AppIcon name="chevron-down" :size="20" color="#666666" />
           </view>
-          <text class="pad-pager-info">第 <text class="pad-pager-cur">{{ dutyBedPage }}</text>/{{ dutyBedTotalPages }} 页</text>
+          <text class="pad-pager-info u-num">第 <text class="pad-pager-cur">{{ dutyBedPage }}</text>/{{ dutyBedTotalPages }} 页</text>
           <view class="pad-pager-actions">
             <view
               :class="['pad-pager-btn', dutyBedPage <= 1 ? 'disabled' : '']"
@@ -932,7 +998,7 @@
         <view class="pad-modal-footer">
           <view class="pad-select-all-box" @tap="toggleSelectAllDutyBeds">
             <view :class="['pad-checkbox-square', 'pad-small-check', isAllDutyBedsSelected ? 'checked' : '']">
-              <text v-if="isAllDutyBedsSelected" class="pad-check-v">✓</text>
+              <AppIcon v-if="isAllDutyBedsSelected" name="check" :size="20" color="#FFFFFF" />
             </view>
             <text class="pad-select-all-text">全选</text>
           </view>
@@ -944,6 +1010,15 @@
       </view>
     </view>
     </template>
+
+    <!-- 统一患者卡片「更多」操作菜单 -->
+    <AppActionSheet
+      v-model:visible="showMoreActionSheet"
+      :title="moreActionPatient ? `${moreActionPatient.bedNo} · ${moreActionPatient.patientName}` : ''"
+      :subtitle="moreActionPatient?.hospitalNo ? `住院号 ${moreActionPatient.hospitalNo}` : ''"
+      :actions="moreActionList"
+      @select="onSelectMoreAction"
+    />
 
     <!-- 转科申请 / 调床弹窗 -->
     <BedTransferModal
@@ -986,6 +1061,8 @@ import StateView from '../../components/StateView.vue'
 import PatientCreateModal from '../../components/PatientCreateModal.vue'
 import BedTransferModal from '../../components/BedTransferModal.vue'
 import BedTransferConfirmModal from '../../components/BedTransferConfirmModal.vue'
+import AppIcon from '../../components/common/AppIcon.vue'
+import AppActionSheet from '../../components/common/AppActionSheet.vue'
 
 const userStore = useUserStore()
 const wardList = ref([])
@@ -1713,34 +1790,46 @@ function onBedTransferSuccess(res) {
   }
 }
 
-function openMoreActions(p) {
-  const itemList = ['记补液', '查看流水详情']
+const showMoreActionSheet = ref(false)
+const moreActionPatient = ref(null)
+const moreActionList = computed(() => {
+  const p = moreActionPatient.value
+  if (!p) return []
+  const list = [
+    { key: 'infusion', text: '记补液', icon: 'droplet', type: 'primary' },
+    { key: 'detail', text: '查看流水详情', icon: 'clipboard' }
+  ]
   if (canTransferBed(p)) {
-    itemList.push('转科申请')
+    list.push({ key: 'transfer', text: '转科申请', icon: 'transfer' })
   }
   if (userStore.isHeadNurse) {
-    itemList.push('分配责任护士')
+    list.push({ key: 'assign', text: '分配责任护士', icon: 'user' })
   }
   if (userStore.isHeadNurse || p.isMyDuty) {
-    itemList.push('办理出院')
+    list.push({ key: 'discharge', text: '办理出院', icon: 'discharge', type: 'danger' })
   }
-  uni.showActionSheet({
-    itemList,
-    success: (res) => {
-      const label = itemList[res.tapIndex]
-      if (label === '记补液') {
-        handleCardInfusion(p)
-      } else if (label === '查看流水详情') {
-        goToDetail(p.id)
-      } else if (label === '转科申请') {
-        openTransferModal(p)
-      } else if (label === '分配责任护士') {
-        openAssignModal(p)
-      } else if (label === '办理出院') {
-        handleDischarge(p)
-      }
-    }
-  })
+  return list
+})
+
+function openMoreActions(p) {
+  moreActionPatient.value = p
+  showMoreActionSheet.value = true
+}
+
+function onSelectMoreAction({ item }) {
+  const p = moreActionPatient.value
+  if (!p) return
+  if (item.key === 'infusion') {
+    handleCardInfusion(p)
+  } else if (item.key === 'detail') {
+    goToDetail(p.id)
+  } else if (item.key === 'transfer') {
+    openTransferModal(p)
+  } else if (item.key === 'assign') {
+    openAssignModal(p)
+  } else if (item.key === 'discharge') {
+    handleDischarge(p)
+  }
 }
 
 // 仿Pad端：管辖床位选择弹窗状态
@@ -2467,11 +2556,14 @@ onPullDownRefresh(async () => {
 }
 
 .header-card {
-  background: linear-gradient(135deg, #1677ff 0%, #0958d9 100%);
-  color: #ffffff;
-  border-radius: 24rpx;
-  padding: 30rpx 26rpx 26rpx;
-  box-shadow: 0 10rpx 26rpx rgba(22, 119, 255, 0.22);
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at 92% 8%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 42%),
+              linear-gradient(135deg, #2B6DE5 0%, #1E54C7 100%);
+  color: #FFFFFF;
+  border-radius: 20rpx;
+  padding: 28rpx 24rpx 24rpx;
+  box-shadow: 0 8rpx 24rpx rgba(43, 109, 229, 0.16);
 }
 
 .top-meta {
@@ -2485,39 +2577,34 @@ onPullDownRefresh(async () => {
 .ward-selector {
   display: flex;
   align-items: center;
+  gap: 8rpx;
   min-width: 0;
   flex: 1;
 }
 
 .ward-name {
-  font-size: 36rpx;
-  font-weight: 700;
-  margin-right: 10rpx;
+  font-size: 34rpx;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.arrow-down {
-  font-size: 22rpx;
-  opacity: 0.8;
-}
-
 .role-pill {
   font-size: 22rpx;
   padding: 6rpx 16rpx;
-  border-radius: 20rpx;
+  border-radius: 999rpx;
   font-weight: 500;
 }
 
 .role-pill.head {
-  background: #fa8c16;
-  color: #ffffff;
+  background: #FAAD14;
+  color: #FFFFFF;
 }
 
 .role-pill.nurse {
-  background: #52c41a;
-  color: #ffffff;
+  background: #07C160;
+  color: #FFFFFF;
 }
 
 .header-actions {
@@ -2530,46 +2617,51 @@ onPullDownRefresh(async () => {
 .add-patient-btn {
   display: flex;
   align-items: center;
-  background: #ffffff;
-  color: #1677ff;
+  gap: 6rpx;
+  background: #FFFFFF;
+  color: #2B6DE5;
   font-size: 26rpx;
-  font-weight: bold;
-  border-radius: 30rpx;
-  padding: 8rpx 22rpx;
-  min-height: 56rpx;
-}
-
-.add-plus {
-  font-size: 30rpx;
-  margin-right: 2rpx;
+  font-weight: 600;
+  border-radius: 999rpx;
+  padding: 8rpx 20rpx;
+  min-height: 54rpx;
 }
 
 .missed-banner {
   display: flex;
   align-items: center;
-  background: #fff7e6;
-  border: 1rpx solid #ffd591;
+  gap: 10rpx;
+  background: #FFF7E6;
+  border: 1rpx solid #FFE58F;
   border-radius: 12rpx;
   padding: 16rpx 20rpx;
   margin-top: 16rpx;
 }
 
-.missed-icon {
-  font-size: 30rpx;
-  margin-right: 10rpx;
+.missed-icon-svg,
+.correction-icon-svg {
+  flex-shrink: 0;
 }
 
 .missed-text {
   flex: 1;
-  font-size: 26rpx;
-  color: #ad4e00;
+  font-size: 25rpx;
+  color: #AD4E00;
   font-weight: 500;
 }
 
+.missed-action-wrap,
+.correction-action-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+  flex-shrink: 0;
+}
+
 .missed-action {
-  font-size: 26rpx;
-  color: #d46b08;
-  font-weight: bold;
+  font-size: 24rpx;
+  color: #D48806;
+  font-weight: 600;
 }
 
 .record-pulse {
@@ -2612,22 +2704,29 @@ onPullDownRefresh(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #e6f4ff;
-  border: 1rpx solid #91caff;
+  background: #E8F0FE;
+  border: 1rpx solid #BFDBFE;
   border-radius: 12rpx;
   padding: 14rpx 20rpx;
   margin-top: 12rpx;
 }
 
+.offline-left,
+.offline-right {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
 .offline-text {
-  font-size: 26rpx;
-  color: #0958d9;
+  font-size: 24rpx;
+  color: #2159C4;
 }
 
 .offline-retry {
-  font-size: 26rpx;
-  color: #1677ff;
-  font-weight: bold;
+  font-size: 24rpx;
+  color: #2B6DE5;
+  font-weight: 600;
 }
 
 .stats-row {
@@ -3404,12 +3503,12 @@ onPullDownRefresh(async () => {
 /* 轨道改为遮盖：不再给列表留右槽，卡片用满宽度，轨道浮在卡片上方 */
 
 .patient-card {
-  background: #ffffff;
-  border-radius: 24rpx;
+  background: #FFFFFF;
+  border-radius: 16rpx;
   /* 右侧 48rpx 是留给悬浮轨道的安全区：卡片用满宽度，只让内容不去贴轨道 */
-  padding: 28rpx 48rpx 28rpx 28rpx;
-  box-shadow: 0 6rpx 24rpx rgba(15, 23, 42, 0.05);
-  border: 1rpx solid #f1f5f9;
+  padding: 24rpx 48rpx 24rpx 24rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  border: 1rpx solid #EBEDF0;
 }
 
 .card-top {
@@ -3433,13 +3532,14 @@ onPullDownRefresh(async () => {
   align-items: center;
   justify-content: center;
   align-self: stretch;
-  min-width: 98rpx;
-  min-height: 88rpx;
-  background: #edf4ff;
-  color: #1677ff;
+  min-width: 96rpx;
+  min-height: 84rpx;
+  background: #E8F0FE;
+  color: #2B6DE5;
   font-weight: 700;
-  padding: 0 18rpx;
-  border-radius: 18rpx;
+  font-variant-numeric: tabular-nums;
+  padding: 0 16rpx;
+  border-radius: 12rpx;
   font-size: 30rpx;
   line-height: 1;
   white-space: nowrap;
@@ -3458,9 +3558,9 @@ onPullDownRefresh(async () => {
 }
 
 .patient-name {
-  font-size: 36rpx;
-  font-weight: 700;
-  color: #111827;
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #1A1A1A;
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3468,8 +3568,9 @@ onPullDownRefresh(async () => {
 }
 
 .hospital-no {
-  font-size: 26rpx;
-  color: #64748b;
+  font-size: 24rpx;
+  color: #666666;
+  font-variant-numeric: tabular-nums;
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3530,31 +3631,27 @@ onPullDownRefresh(async () => {
 .patient-alert-banner {
   display: flex;
   align-items: center;
-  background: #fffbe6;
-  border: 1px solid #ffe58f;
+  gap: 8rpx;
+  background: #FFF7E6;
+  border: 1rpx solid #FFE58F;
   border-radius: 8rpx;
-  padding: 8rpx 16rpx;
+  padding: 10rpx 16rpx;
   margin-bottom: 16rpx;
   font-size: 24rpx;
 }
 
-.alert-arrow {
-  color: #fa8c16;
-  font-weight: bold;
-  font-size: 24rpx;
-  margin-right: 8rpx;
+.alert-arrow-svg {
   flex-shrink: 0;
 }
 
 .alert-title {
-  font-weight: bold;
-  color: #d46b08;
-  margin-right: 6rpx;
+  font-weight: 600;
+  color: #D48806;
   flex-shrink: 0;
 }
 
 .alert-desc {
-  color: #cf1322;
+  color: #FA5151;
   font-weight: 500;
   line-height: 1.4;
   flex: 1;
@@ -3569,16 +3666,23 @@ onPullDownRefresh(async () => {
 }
 
 .nurse-label {
-  color: #8c8c8c;
+  color: #666666;
+}
+
+.nurse-val-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
 }
 
 .nurse-val {
-  color: #1677ff;
+  color: #2B6DE5;
   font-weight: 500;
 }
 
 .nurse-none {
-  color: #fa8c16;
+  color: #FAAD14;
+  font-weight: 500;
 }
 
 .assign-btn {
@@ -3649,44 +3753,49 @@ onPullDownRefresh(async () => {
   font-weight: bold;
 }
 
-.io-label { color: #8c8c8c; }
-.io-val { font-weight: bold; }
-.io-col.in .io-val { color: #52c41a; }
-.io-col.out .io-val { color: #fa8c16; }
-.io-val.pos { color: #1677ff; }
-.io-val.neg { color: #eb2f96; }
+.io-label { color: #666666; }
+.io-val { font-weight: 600; }
+.io-col.in .io-val { color: #07C160; }
+.io-col.out .io-val { color: #D48806; }
+.io-val.pos { color: #2B6DE5; }
+.io-val.neg { color: #FA5151; }
 
 .card-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 16rpx;
+  gap: 14rpx;
 }
 
 .quick-btn {
-  font-size: 26rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  font-size: 25rpx;
+  font-weight: 500;
   margin: 0;
-  border-radius: 24rpx;
+  border-radius: 12rpx;
   min-height: 64rpx;
-  line-height: 64rpx;
-  padding: 0 24rpx;
+  line-height: 1;
+  padding: 0 22rpx;
 }
 
 .quick-btn.more {
-  background: #f5f7fa;
-  color: #595959;
-  border: 1px solid #d9d9d9;
+  background: #F5F7FA;
+  color: #666666;
+  border: 1rpx solid #E5E6EB;
 }
 
 .quick-btn.in {
-  background: #f6ffed;
-  color: #52c41a;
-  border: 1px solid #52c41a;
+  background: #E7F8EE;
+  color: #07C160;
+  border: 1rpx solid #B7EB8F;
 }
 
 .quick-btn.out {
-  background: #fffbe6;
-  color: #fa8c16;
-  border: 1px solid #fa8c16;
+  background: #FFF7E6;
+  color: #D48806;
+  border: 1rpx solid #FFE58F;
 }
 
 .quick-btn.infusion {
@@ -3711,20 +3820,29 @@ onPullDownRefresh(async () => {
   align-items: center;
   justify-content: center;
   gap: 10rpx;
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.14);
   border: 1rpx solid rgba(255, 255, 255, 0.22);
-  border-radius: 20rpx;
-  padding: 20rpx 6rpx;
-  min-height: 124rpx;
+  border-radius: 16rpx;
+  padding: 16rpx 6rpx;
+  min-height: 128rpx;
   box-sizing: border-box;
 }
 
-.feature-capsule.schedule {
-  background: rgba(255, 255, 255, 0.24);
+.capsule-icon-wrap {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.96);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4rpx 12rpx rgba(15, 43, 105, 0.14);
 }
 
-.feature-capsule.sign {
-  background: rgba(255, 255, 255, 0.26);
+.feature-capsule.schedule,
+.feature-capsule.sign,
+.feature-capsule.handover {
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .capsule-badge {
@@ -4107,12 +4225,12 @@ onPullDownRefresh(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #ffffff;
+  background: #FFFFFF;
   border-radius: 16rpx;
   padding: 20rpx 24rpx;
   margin-top: 20rpx;
-  border: 1px solid #bae0ff;
-  box-shadow: 0 4rpx 12rpx rgba(22, 119, 255, 0.08);
+  border: 1rpx solid #E5E6EB;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
 }
 
 .duty-bar-left {
@@ -4123,36 +4241,49 @@ onPullDownRefresh(async () => {
   margin-right: 16rpx;
 }
 
+.duty-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.duty-empty-row {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+}
+
 .duty-badge {
-  font-size: 22rpx;
-  color: #1677ff;
-  font-weight: bold;
+  font-size: 24rpx;
+  color: #2B6DE5;
+  font-weight: 600;
 }
 
 .duty-text {
   font-size: 26rpx;
-  color: #262626;
+  color: #1A1A1A;
   line-height: 1.4;
 }
 
 .duty-text.empty {
-  color: #fa8c16;
+  color: #FAAD14;
   font-size: 24rpx;
 }
 
 .duty-num {
-  color: #1677ff;
-  font-weight: bold;
+  color: #2B6DE5;
+  font-weight: 700;
 }
 
 .duty-manage-btn {
-  background: #1677ff;
-  color: #ffffff;
+  background: #2B6DE5;
+  color: #FFFFFF;
   font-size: 24rpx;
-  padding: 0 20rpx;
+  font-weight: 500;
+  padding: 0 24rpx;
   height: 60rpx;
   line-height: 60rpx;
-  border-radius: 30rpx;
+  border-radius: 999rpx;
   flex-shrink: 0;
 }
 
@@ -4222,18 +4353,18 @@ onPullDownRefresh(async () => {
 }
 
 .pad-modal-window {
-  background: #ffffff;
+  background: #FFFFFF;
   width: 90%;
   max-width: 680rpx;
-  border-radius: 24rpx;
+  border-radius: 20rpx;
   overflow: hidden;
-  box-shadow: 0 16rpx 44rpx rgba(15, 23, 42, 0.18);
+  box-shadow: 0 12rpx 40rpx rgba(0, 0, 0, 0.16);
   display: flex;
   flex-direction: column;
 }
 
 .pad-modal-header {
-  background: linear-gradient(135deg, #1677ff 0%, #3b82f6 100%);
+  background: #2B6DE5;
   padding: 26rpx 28rpx;
   display: flex;
   align-items: center;
@@ -4247,44 +4378,55 @@ onPullDownRefresh(async () => {
 }
 
 .pad-modal-title {
-  color: #ffffff;
+  color: #FFFFFF;
   font-size: 32rpx;
   font-weight: 600;
 }
 
 .pad-selected-pill {
   font-size: 22rpx;
-  color: #ffffff;
+  color: #FFFFFF;
   background: rgba(255, 255, 255, 0.22);
   padding: 4rpx 14rpx;
-  border-radius: 20rpx;
+  border-radius: 999rpx;
 }
 
 .pad-close-btn {
-  color: rgba(255, 255, 255, 0.9);
-  font-size: 32rpx;
-  padding: 4rpx 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56rpx;
+  height: 56rpx;
 }
 
 .pad-notice-bar {
-  background: #eff6ff;
-  border-bottom: 1rpx solid #dbeafe;
-  padding: 12rpx 24rpx;
+  display: flex;
+  align-items: flex-start;
+  gap: 10rpx;
+  background: #E8F0FE;
+  border-bottom: 1rpx solid #DBEAFE;
+  padding: 14rpx 24rpx;
+}
+
+.pad-notice-icon {
+  flex-shrink: 0;
+  margin-top: 2rpx;
 }
 
 .pad-notice-text {
-  font-size: 22rpx;
-  color: #1d4ed8;
-  line-height: 1.5;
+  font-size: 23rpx;
+  color: #2B6DE5;
+  line-height: 1.45;
+  flex: 1;
 }
 
 .pad-search-bar {
   display: flex;
   align-items: center;
   gap: 14rpx;
-  padding: 14rpx 20rpx;
-  background: #ffffff;
-  border-bottom: 1rpx solid #eef2f6;
+  padding: 16rpx 20rpx;
+  background: #FFFFFF;
+  border-bottom: 1rpx solid #EBEDF0;
 }
 
 .pad-search-box {
@@ -4292,37 +4434,35 @@ onPullDownRefresh(async () => {
   min-width: 0;
   display: flex;
   align-items: center;
-  height: 64rpx;
-  background: #f4f6f9;
-  border-radius: 32rpx;
+  gap: 10rpx;
+  height: 68rpx;
+  background: #F5F7FA;
+  border: 1rpx solid #E5E6EB;
+  border-radius: 12rpx;
   padding: 0 18rpx;
 }
 
-.pad-search-icon {
-  font-size: 24rpx;
-  opacity: 0.5;
-  margin-right: 8rpx;
+.pad-search-icon-svg {
+  flex-shrink: 0;
 }
 
 .pad-search-input {
   flex: 1;
   min-width: 0;
-  font-size: 24rpx;
-  color: #1e293b;
+  font-size: 25rpx;
+  color: #1A1A1A;
 }
 
 .pad-search-ph {
-  font-size: 23rpx;
-  color: #94a3b8;
+  font-size: 24rpx;
+  color: #999999;
 }
 
 .pad-search-clear {
   width: 34rpx;
   height: 34rpx;
   border-radius: 50%;
-  background: #cbd5e1;
-  color: #ffffff;
-  font-size: 19rpx;
+  background: #C9CDD4;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4330,8 +4470,8 @@ onPullDownRefresh(async () => {
 }
 
 .pad-search-count {
-  font-size: 22rpx;
-  color: #64748b;
+  font-size: 23rpx;
+  color: #666666;
   font-weight: 500;
   flex-shrink: 0;
 }
@@ -4430,30 +4570,30 @@ onPullDownRefresh(async () => {
 .pad-bed-item {
   display: flex;
   align-items: center;
-  background: #ffffff;
-  border: 2rpx solid #e8eef5;
-  border-radius: 16rpx;
-  padding: 20rpx 22rpx;
+  background: #FFFFFF;
+  border: 1rpx solid #E5E6EB;
+  border-radius: 12rpx;
+  padding: 18rpx 20rpx;
   transition: all 0.15s ease;
 }
 
 .pad-bed-item:active {
-  background: #f0f7ff;
+  background: #F5F7FA;
 }
 
 .pad-bed-item.pad-item-checked {
-  background: #f0f7ff;
-  border-color: #91caff;
+  background: #E8F0FE;
+  border-color: #2B6DE5;
 }
 
 .pad-bed-badge {
-  min-width: 96rpx;
+  min-width: 92rpx;
   padding: 8rpx 14rpx;
-  border-radius: 10rpx;
-  background: #e6f4ff;
-  color: #1677ff;
+  border-radius: 8rpx;
+  background: #E8F0FE;
+  color: #2B6DE5;
   font-size: 26rpx;
-  font-weight: 700;
+  font-weight: 600;
   text-align: center;
   margin-right: 18rpx;
   white-space: nowrap;
@@ -4461,8 +4601,8 @@ onPullDownRefresh(async () => {
 }
 
 .pad-bed-item.pad-item-checked .pad-bed-badge {
-  background: #1677ff;
-  color: #ffffff;
+  background: #2B6DE5;
+  color: #FFFFFF;
 }
 
 .pad-bed-content {
@@ -4470,7 +4610,7 @@ onPullDownRefresh(async () => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
+  gap: 4rpx;
 }
 
 .pad-bed-line1 {
@@ -4482,17 +4622,17 @@ onPullDownRefresh(async () => {
 .pad-patient-chip {
   font-size: 28rpx;
   font-weight: 600;
-  color: #1f2937;
+  color: #1A1A1A;
 }
 
 .pad-patient-chip.chip-empty {
-  color: #9ca3af;
+  color: #999999;
   font-weight: 400;
 }
 
 .pad-other-nurse {
   font-size: 22rpx;
-  color: #1677ff;
+  color: #2B6DE5;
 }
 
 .pad-checkbox-col {
@@ -4501,10 +4641,10 @@ onPullDownRefresh(async () => {
 }
 
 .pad-checkbox-square {
-  width: 42rpx;
-  height: 42rpx;
-  border: 2rpx solid #cbd5e1;
-  background: #ffffff;
+  width: 40rpx;
+  height: 40rpx;
+  border: 2rpx solid #C9CDD4;
+  background: #FFFFFF;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -4512,8 +4652,8 @@ onPullDownRefresh(async () => {
 }
 
 .pad-checkbox-square.checked {
-  background: #1677ff;
-  border-color: #1677ff;
+  background: #2B6DE5;
+  border-color: #2B6DE5;
 }
 
 .pad-checkbox-square.pad-small-check {
@@ -5144,47 +5284,52 @@ onPullDownRefresh(async () => {
 }
 
 .transfer-confirm-banner {
-  margin: 16rpx 24rpx 0;
-  background: #fffbeb;
-  border: 2rpx solid #f59e0b;
-  border-radius: 18rpx;
-  padding: 18rpx 20rpx;
-  box-shadow: 0 6rpx 18rpx rgba(245, 158, 11, 0.14);
+  margin: 20rpx 0 0;
+  background: #FFF7E6;
+  border: 1rpx solid #FFE58F;
+  border-radius: 16rpx;
+  padding: 20rpx 22rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
 }
 
 .tcb-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 6rpx;
   margin-bottom: 12rpx;
-  gap: 12rpx;
+}
+
+.tcb-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
 }
 
 .tcb-badge {
-  font-size: 25rpx;
-  font-weight: 700;
-  color: #b45309;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #D48806;
 }
 
 .tcb-hint {
-  font-size: 21rpx;
-  color: #92400e;
+  font-size: 22rpx;
+  color: #999999;
 }
 
 .tcb-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14rpx 16rpx;
+  padding: 16rpx 18rpx;
   border-radius: 12rpx;
-  background: #ffffff;
-  border: 1rpx solid #fde68a;
-  margin-top: 8rpx;
+  background: #FFFFFF;
+  border: 1rpx solid #FFE58F;
+  margin-top: 10rpx;
 }
 
 .tcb-item.highlight-me {
-  border-color: #f59e0b;
-  background: #fef3c7;
+  border-color: #FAAD14;
+  background: #FFFBE6;
 }
 
 .tcb-item-main {
@@ -5196,22 +5341,25 @@ onPullDownRefresh(async () => {
 }
 
 .tcb-patient {
-  font-size: 25rpx;
-  font-weight: 700;
-  color: #0f172a;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #1A1A1A;
 }
 
 .tcb-sub {
-  font-size: 21rpx;
-  color: #64748b;
+  font-size: 22rpx;
+  color: #666666;
 }
 
 .tcb-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
   font-size: 23rpx;
-  font-weight: 700;
-  color: #ffffff;
-  background: #d97706;
-  padding: 8rpx 16rpx;
+  font-weight: 600;
+  color: #FFFFFF;
+  background: #FAAD14;
+  padding: 8rpx 18rpx;
   border-radius: 999rpx;
   flex-shrink: 0;
   margin-left: 12rpx;
@@ -5280,8 +5428,47 @@ onPullDownRefresh(async () => {
 .discharged-lock-tip {
   margin-top: 12rpx;
   padding-top: 10rpx;
-  border-top: 1rpx dashed #e2e8f0;
+  border-top: 1rpx dashed #EBEDF0;
   font-size: 22rpx;
-  color: #94a3b8;
+  color: #999999;
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.empty-icon-circle {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: #E8F0FE;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16rpx;
+}
+
+.empty-icon-circle--success {
+  background: #E7F8EE;
+}
+
+.ward-modal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.gf-icon-box {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 14rpx;
+  background: #E8F0FE;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12rpx;
+}
+
+.gf-icon-box--warn {
+  background: #FFF7E6;
 }
 </style>

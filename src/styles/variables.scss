@@ -1,0 +1,59 @@
+/* ==========================================================================
+   「出入量工作台」设计系统变量 (Design System Tokens v2.0)
+   ========================================================================== */
+
+/* 色彩系统 - SCSS 变量 */
+$color-primary: #2B6DE5;        // 医疗蓝（主色）
+$color-primary-hover: #2159C4;  // 主色按压/深色
+$color-primary-light: #E8F0FE;  // 主色浅底
+
+$color-success: #07C160;        // 成功 / 在管 / 入量
+$color-success-light: #E7F8EE;  // 成功浅底
+
+$color-warning: #FAAD14;        // 警告 / 超时 / 出量
+$color-warning-light: #FFF7E6;  // 警告浅底
+$color-warning-border: #FFE58F; // 警告描边
+
+$color-danger: #FA5151;         // 异常 / 危险 / 报警
+$color-danger-light: #FFECEC;   // 异常浅底
+$color-danger-border: #FFCCC7;  // 异常描边
+
+$color-text-primary: #1A1A1A;   // 文字主色
+$color-text-secondary: #666666; // 文字次色
+$color-text-muted: #999999;     // 文字辅助
+
+$color-bg-page: #F5F7FA;        // 页面主背景
+$color-bg-card: #FFFFFF;        // 卡片背景
+$color-bg-subtle: #F7F8FA;      // 浅灰填充底（搜索框/次按钮）
+$color-divider: #EBEDF0;        // 分割线
+$color-border: #E5E6EB;         // 边框
+
+/* 圆角 */
+$radius-sm: 8rpx;
+$radius-md: 12rpx;
+$radius-lg: 16rpx;
+$radius-xl: 20rpx;
+$radius-round: 50%;
+$radius-pill: 999rpx;
+
+/* 阴影 */
+$shadow-sm: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+$shadow-md: 0 8rpx 24rpx rgba(43, 109, 229, 0.08);
+
+/* 间距 */
+$space-xs: 8rpx;
+$space-sm: 16rpx;
+$space-md: 24rpx;
+$space-lg: 32rpx;
+$space-xl: 48rpx;
+
+/* 字体 */
+$font-family-base: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+$font-size-xs: 22rpx;
+$font-size-sm: 24rpx;
+$font-size-base: 28rpx;
+$font-size-md: 30rpx;
+$font-size-lg: 32rpx;
+$font-size-xl: 36rpx;
+$font-size-data: 40rpx;
+$font-size-data-lg: 48rpx;

@@ -47,12 +47,15 @@ export default {
 }
 </script>
 
-<style>
+<style lang="scss">
+@import './styles/common.scss';
+@import './styles/icons.scss';
+
 /* 全局基础样式 */
 page {
-  background-color: #f5f7fa;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  color: #1f2329;
+  background-color: #F5F7FA;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  color: #1A1A1A;
   box-sizing: border-box;
   /* 适配 iPhone 底部横条 */
   padding-bottom: env(safe-area-inset-bottom);

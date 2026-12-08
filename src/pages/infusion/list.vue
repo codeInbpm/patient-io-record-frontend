@@ -23,13 +23,14 @@
         <text class="ward-name">{{ userStore.userInfo?.wardName || '当前病区' }}</text>
       </view>
       <button class="quick-add-btn" @tap="openAddModal">
-        <text class="btn-icon">＋</text> 登记补液
+        <AppIcon name="plus" :size="26" color="#FFFFFF" />
+        <text>登记补液</text>
       </button>
     </view>
 
     <!-- 超时红条：停在页面上也能第一时间发现 -->
     <view class="timeout-banner" v-if="timeoutCount > 0">
-      <text class="tb-icon">🚨</text>
+      <AppIcon name="alert-triangle" :size="28" color="#FA5151" />
       <text class="tb-text">{{ timeoutCount }} 例补液已超过预计拔针时间</text>
     </view>
 
@@ -172,7 +173,9 @@
 
       <!-- 空状态：提供直接登记按钮 -->
       <view class="empty-box" v-if="decoratedActiveList.length === 0">
-        <text class="empty-icon">💧</text>
+        <view class="empty-icon-wrap">
+          <AppIcon name="droplet" :size="48" color="#2B6DE5" />
+        </view>
         <text class="empty-title">当前病区暂无正在补液的患者</text>
         <button class="empty-add-btn" @tap="openAddModal">
           ＋ 立即登记患者补液
@@ -346,7 +349,9 @@
       <view class="modal-box add-modal-box" @tap.stop>
         <view class="modal-header">
           <text class="modal-title">登记患者补液</text>
-          <text class="modal-close" @tap="showAddModal = false">✕</text>
+          <view class="modal-close" @tap="showAddModal = false">
+            <AppIcon name="close" :size="32" color="#999999" />
+          </view>
         </view>
 
         <scroll-view scroll-y class="add-form-scroll">
@@ -368,7 +373,9 @@
                   :class="['bed-select-chip', addForm.patientId === p.id ? 'active' : '']"
                   @tap="selectPatient(p)"
                 >
-                  <view class="bed-check-mark" v-if="addForm.patientId === p.id">✓</view>
+                  <view class="bed-check-mark" v-if="addForm.patientId === p.id">
+                    <AppIcon name="check" :size="18" color="#FFFFFF" />
+                  </view>
                   <text class="b-no">{{ p.bedNo }}</text>
                   <text class="b-name">{{ p.patientName }}</text>
                 </view>
@@ -581,7 +588,9 @@
       <view class="modal-box add-modal-box" @tap.stop>
         <view class="modal-header">
           <text class="modal-title">巡视记录明细</text>
-          <text class="modal-close" @tap="showPatrolHistoryModal = false">✕</text>
+          <view class="modal-close" @tap="showPatrolHistoryModal = false">
+            <AppIcon name="close" :size="32" color="#999999" />
+          </view>
         </view>
 
         <view class="modal-patient-info">
@@ -649,6 +658,7 @@ import { getPatientsApi } from '../../api/patient'
 import { useUserStore } from '../../stores/user'
 import StateView from '../../components/StateView.vue'
 import DrugPicker from '../../components/DrugPicker.vue'
+import AppIcon from '../../components/common/AppIcon.vue'
 
 const userStore = useUserStore()
 const loadState = ref('loading')

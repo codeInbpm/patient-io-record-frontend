@@ -24,13 +24,15 @@
           <text class="chip-flag" v-if="d.highAlert === 1">高警示</text>
           <text class="chip-flag manual" v-if="d.manual">未入库·仅本次</text>
         </view>
-        <text class="chip-del" @tap.stop="removeAt(i)">×</text>
+        <view class="chip-del" @tap.stop="removeAt(i)">
+          <AppIcon name="close" :size="24" color="#999999" />
+        </view>
       </view>
     </view>
 
     <!-- 搜索框 -->
     <view class="search-box">
-      <text class="search-icon">🔍</text>
+      <AppIcon name="search" :size="28" color="#999999" />
       <input
         class="search-input"
         v-model="keyword"
@@ -122,6 +124,7 @@
 <script setup>
 import { ref, reactive, computed, watch } from 'vue'
 import { searchDrugsApi, saveDrugApi, updateDrugStatusApi } from '../api/dict'
+import AppIcon from './common/AppIcon.vue'
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },

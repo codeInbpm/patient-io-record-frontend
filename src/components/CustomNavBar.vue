@@ -16,10 +16,7 @@
       <view class="custom-nav__row" :style="{ height: navRowHeight + 'px' }">
         <!-- 返回按钮：原生导航栏隐藏后需自行提供 -->
         <view class="custom-nav__back" @tap="handleBack">
-          <view
-            class="custom-nav__arrow"
-            :style="{ borderLeftColor: color, borderBottomColor: color }"
-          ></view>
+          <AppIcon name="chevron-left" :size="40" :color="color" />
         </view>
 
         <!-- 标题区：右侧预留胶囊按钮宽度，标题在剩余区域居中 -->
@@ -36,10 +33,11 @@
 
 <script setup>
 import { ref } from 'vue'
+import AppIcon from './common/AppIcon.vue'
 
 const props = defineProps({
   title: { type: String, default: '' },
-  background: { type: String, default: '#1677ff' },
+  background: { type: String, default: '#2B6DE5' },
   color: { type: String, default: '#ffffff' }
 })
 

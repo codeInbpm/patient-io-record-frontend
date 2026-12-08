@@ -1,0 +1,116 @@
+/* ==========================================================================
+   全局 CSS 自定义属性 & 通用基础样式 (BEM)
+   ========================================================================== */
+
+page {
+  --color-primary: #2B6DE5;
+  --color-primary-hover: #2159C4;
+  --color-primary-light: #E8F0FE;
+  --color-success: #07C160;
+  --color-success-light: #E7F8EE;
+  --color-warning: #FAAD14;
+  --color-warning-light: #FFF7E6;
+  --color-warning-border: #FFE58F;
+  --color-danger: #FA5151;
+  --color-danger-light: #FFECEC;
+  --color-danger-border: #FFCCC7;
+
+  --color-text-primary: #1A1A1A;
+  --color-text-secondary: #666666;
+  --color-text-muted: #999999;
+
+  --color-bg-page: #F5F7FA;
+  --color-bg-card: #FFFFFF;
+  --color-bg-subtle: #F7F8FA;
+  --color-divider: #EBEDF0;
+  --color-border: #E5E6EB;
+
+  --radius-sm: 8rpx;
+  --radius-md: 12rpx;
+  --radius-lg: 16rpx;
+  --radius-xl: 20rpx;
+  --radius-pill: 999rpx;
+
+  --shadow-sm: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 8rpx 24rpx rgba(43, 109, 229, 0.08);
+
+  background-color: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-size: 28rpx;
+  line-height: 1.45;
+  box-sizing: border-box;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* 等宽数字对齐，适用于 ml 数值、床号、住院号、时间 */
+.u-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 通用卡片 */
+.ds-card {
+  background-color: #FFFFFF;
+  border-radius: 16rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  padding: 24rpx;
+  box-sizing: border-box;
+}
+
+.ds-card--elevated {
+  border-radius: 20rpx;
+  box-shadow: 0 8rpx 24rpx rgba(43, 109, 229, 0.08);
+}
+
+/* 通用分割线 */
+.ds-divider {
+  height: 1rpx;
+  background-color: #EBEDF0;
+  width: 100%;
+}
+
+/* 通用床号标签 */
+.ds-bed-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 84rpx;
+  height: 52rpx;
+  padding: 0 16rpx;
+  border-radius: 12rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background-color: #E8F0FE;
+  color: #2B6DE5;
+  flex-shrink: 0;
+}
+
+.ds-bed-badge--active {
+  background-color: #2B6DE5;
+  color: #FFFFFF;
+}
+
+.ds-bed-badge--empty {
+  background-color: #F5F7FA;
+  color: #999999;
+}
+
+/* 通用列表项 */
+.ds-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 96rpx;
+  padding: 20rpx 24rpx;
+  background-color: #FFFFFF;
+  border-bottom: 1rpx solid #EBEDF0;
+}
+
+.ds-cell:last-child {
+  border-bottom: none;
+}
+
+.ds-cell--hover {
+  background-color: #F5F7FA;
+}

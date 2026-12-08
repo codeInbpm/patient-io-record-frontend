@@ -76,7 +76,7 @@
       <button class="date-nav-btn" size="mini" @tap="changeDate(-1)">前一天</button>
       <picker mode="date" :value="currentDate" :end="todayStr" @change="onDatePick">
         <view class="current-date-picker">
-          <text class="cal-icon">📅</text>
+          <AppIcon name="calendar" :size="28" color="#2B6DE5" />
           <text class="date-text">{{ currentDate }}</text>
           <text class="today-tag" v-if="isToday">（当前周期）</text>
         </view>
@@ -110,7 +110,7 @@
 
       <!-- 异常警示条 -->
       <view class="abnormal-banner" v-if="dailyData.isAbnormal">
-        <text class="warn-icon">⚠️</text>
+        <AppIcon name="alert-triangle" :size="28" color="#FA5151" class="warn-icon-svg" />
         <text class="warn-msg">{{ dailyData.abnormalReason || '出入量异常预警' }}</text>
       </view>
 
@@ -150,7 +150,7 @@
           <text class="section-count">({{ timelineItems.length }}条)</text>
         </view>
         <view class="export-btn" @tap="handleExportExcel">
-          <image class="export-svg-icon" src="/static/icons/file-download-green.svg" mode="aspectFit" />
+          <AppIcon name="download" :size="26" color="#07C160" />
           <text>导出Excel</text>
         </view>
       </view>
@@ -244,24 +244,32 @@
     <!-- 底部悬浮录入按钮 -->
     <view class="bottom-bar">
       <view class="readonly-tip-bar" v-if="isArchiveReadonly">
-        <text>🔒 {{ archiveStatusText || '已出区归档' }} · 仅可查阅本科室历史记录，禁止后续操作</text>
+        <AppIcon name="shield-alert" :size="26" color="#999999" />
+        <text>{{ archiveStatusText || '已出区归档' }} · 仅可查阅本科室历史记录，禁止后续操作</text>
       </view>
       <view class="readonly-tip-bar" v-else-if="userStore.isNurse && !userStore.isHeadNurse && !patient?.isMyDuty">
-        <text>ℹ️ 当前非您管辖负责床位，仅可查阅流水，无法录入</text>
+        <AppIcon name="info" :size="26" color="#2B6DE5" />
+        <text>当前非您管辖负责床位，仅可查阅流水，无法录入</text>
       </view>
       <view class="btn-group-row" v-if="!isArchiveReadonly">
         <view 
           :class="['footer-btn', 'in-btn', canRecord ? '' : 'btn-disabled']" 
           @tap="handleGoRecord('intake')"
         >
-          <text class="fb-main">+ 记入量</text>
+          <view class="fb-main-row">
+            <AppIcon name="plus" :size="28" color="#FFFFFF" />
+            <text class="fb-main">记入量</text>
+          </view>
           <text class="fb-sub">口服 / 输液 / 鼻饲</text>
         </view>
         <view 
           :class="['footer-btn', 'out-btn', canRecord ? '' : 'btn-disabled']" 
           @tap="handleGoRecord('output')"
         >
-          <text class="fb-main">+ 记出量</text>
+          <view class="fb-main-row">
+            <AppIcon name="plus" :size="28" color="#FFFFFF" />
+            <text class="fb-main">记出量</text>
+          </view>
           <text class="fb-sub">尿量 / 大便 / 引流</text>
         </view>
       </view>
@@ -289,6 +297,7 @@ import {
 import { formatDate, formatTimeOnly, formatSinceLastRecord } from '../../utils/date'
 import TrendBars from '../../components/TrendBars.vue'
 import StateView from '../../components/StateView.vue'
+import AppIcon from '../../components/common/AppIcon.vue'
 
 const userStore = useUserStore()
 const patientId = ref(null)
@@ -914,25 +923,27 @@ onShow(() => {
 .current-date-picker {
   display: flex;
   align-items: center;
+  gap: 8rpx;
   font-size: 28rpx;
-  font-weight: bold;
-  color: #1677ff;
+  font-weight: 600;
+  color: #2B6DE5;
 }
 
 .date-text {
-  margin: 0 8rpx;
+  margin: 0 4rpx;
+  font-variant-numeric: tabular-nums;
 }
 
 .today-tag {
   font-size: 22rpx;
-  color: #52c41a;
+  color: #07C160;
 }
 
 .balance-card {
   background: #ffffff;
   border-radius: 16rpx;
-  padding: 30rpx;
-  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.05);
+  padding: 28rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
   margin-bottom: 24rpx;
 }
 
@@ -940,41 +951,50 @@ onShow(() => {
   display: flex;
   justify-content: space-around;
   text-align: center;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1rpx solid #EBEDF0;
   padding-bottom: 24rpx;
 }
 
 .b-label {
   font-size: 24rpx;
-  color: #8c8c8c;
+  color: #666666;
   display: block;
   margin-bottom: 8rpx;
 }
 
 .b-val {
   font-size: 40rpx;
-  font-weight: bold;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.b-item.in .b-val { color: #52c41a; }
-.b-item.out .b-val { color: #fa8c16; }
-.b-val.pos { color: #1677ff; }
-.b-val.neg { color: #eb2f96; }
+.b-item.in .b-val { color: #07C160; }
+.b-item.out .b-val { color: #FAAD14; }
+.b-val.pos { color: #2B6DE5; }
+.b-val.neg { color: #FA5151; }
 
 .abnormal-banner {
-  background: #fff2f0;
-  border: 1px solid #ffccc7;
-  color: #ff4d4f;
+  background: #FFECEC;
+  border: 1rpx solid #FFCCC7;
+  color: #FA5151;
   border-radius: 8rpx;
-  padding: 12rpx 20rpx;
+  padding: 12rpx 18rpx;
   margin-top: 20rpx;
   font-size: 24rpx;
   display: flex;
   align-items: center;
+  gap: 8rpx;
 }
 
-.warn-icon {
-  margin-right: 8rpx;
+.warn-icon-svg {
+  flex-shrink: 0;
+}
+
+.fb-main-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
 }
 
 .sub-breakdown {

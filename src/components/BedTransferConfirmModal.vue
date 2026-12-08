@@ -9,7 +9,9 @@
             {{ transferItem.patientName }} · 住院号 {{ transferItem.hospitalNo }}
           </text>
         </view>
-        <text class="btc-close" @tap="handleClose">✕</text>
+        <view class="btc-close" @tap="handleClose">
+          <AppIcon name="close" :size="32" color="#999999" />
+        </view>
       </view>
 
       <scroll-view scroll-y class="btc-body" v-if="transferItem">
@@ -98,6 +100,7 @@
 import { ref, computed, watch } from 'vue'
 import { getBedsByWardApi, confirmBedTransferApi } from '../api/bed'
 import { compareBedNo } from '../utils/bedSort'
+import AppIcon from './common/AppIcon.vue'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },

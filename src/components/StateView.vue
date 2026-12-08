@@ -12,7 +12,9 @@
 
     <!-- 失败：明确告知是网络问题，并给出重试 -->
     <view v-else-if="state === 'error'" class="state-box">
-      <text class="state-icon">⚠️</text>
+      <view class="state-icon-wrap state-icon-wrap--danger">
+        <AppIcon name="alert-triangle" :size="52" color="#FA5151" />
+      </view>
       <text class="state-title">{{ title || '加载失败' }}</text>
       <text class="state-desc">{{ desc || '网络不稳定，请检查后重试' }}</text>
       <button class="state-btn" @tap="$emit('retry')">重新加载</button>
@@ -20,7 +22,9 @@
 
     <!-- 空：区分「真的没有数据」和「筛选后没有」 -->
     <view v-else class="state-box">
-      <text class="state-icon">{{ icon || '📋' }}</text>
+      <view class="state-icon-wrap">
+        <AppIcon :name="resolvedIcon" :size="52" color="#2B6DE5" />
+      </view>
       <text class="state-title">{{ title || '暂无数据' }}</text>
       <text class="state-desc" v-if="desc">{{ desc }}</text>
       <slot></slot>
@@ -29,20 +33,30 @@
 </template>
 
 <script setup>
-defineProps({
+import { computed } from 'vue'
+import AppIcon from './common/AppIcon.vue'
+
+const props = defineProps({
   state: { type: String, default: 'empty' }, // loading | error | empty
   title: { type: String, default: '' },
   desc: { type: String, default: '' },
-  icon: { type: String, default: '' },
+  icon: { type: String, default: 'clipboard' },
   skeletonRows: { type: Number, default: 3 }
 })
 
 defineEmits(['retry'])
+
+const resolvedIcon = computed(() => {
+  if (!props.icon || /[^\x00-\x7F]/.test(props.icon)) {
+    return 'clipboard'
+  }
+  return props.icon
+})
 </script>
 
-<style>
+<style scoped>
 .state-view {
-  padding: 60rpx 20rpx;
+  padding: 60rpx 24rpx;
 }
 
 .skeleton-wrap {
@@ -52,16 +66,16 @@ defineEmits(['retry'])
 }
 
 .skeleton-card {
-  background: #ffffff;
+  background: #FFFFFF;
   border-radius: 16rpx;
   padding: 28rpx;
-  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.04);
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
 }
 
 .sk-line {
   height: 24rpx;
   border-radius: 12rpx;
-  background: linear-gradient(90deg, #f0f2f5 25%, #e6e9ef 37%, #f0f2f5 63%);
+  background: linear-gradient(90deg, #F0F2F5 25%, #E6E9EF 37%, #F0F2F5 63%);
   background-size: 400% 100%;
   animation: sk-shimmer 1.4s ease infinite;
   margin-bottom: 16rpx;
@@ -87,23 +101,32 @@ defineEmits(['retry'])
   padding: 40rpx 24rpx;
 }
 
-.state-icon {
-  font-size: 72rpx;
-  margin-bottom: 20rpx;
-  line-height: 1;
+.state-icon-wrap {
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 50%;
+  background: #E8F0FE;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24rpx;
+}
+
+.state-icon-wrap--danger {
+  background: #FFECEC;
 }
 
 .state-title {
   font-size: 32rpx;
-  font-weight: bold;
-  color: #262626;
+  font-weight: 600;
+  color: #1A1A1A;
   margin-bottom: 12rpx;
   text-align: center;
 }
 
 .state-desc {
-  font-size: 28rpx;
-  color: #8c8c8c;
+  font-size: 26rpx;
+  color: #666666;
   line-height: 1.5;
   text-align: center;
   margin-bottom: 28rpx;
@@ -111,10 +134,11 @@ defineEmits(['retry'])
 }
 
 .state-btn {
-  background: #1677ff;
-  color: #ffffff;
+  background: #2B6DE5;
+  color: #FFFFFF;
   font-size: 28rpx;
-  border-radius: 40rpx;
+  font-weight: 500;
+  border-radius: 999rpx;
   padding: 0 56rpx;
   height: 76rpx;
   line-height: 76rpx;
@@ -124,6 +148,6 @@ defineEmits(['retry'])
 .state-tip {
   text-align: center;
   font-size: 24rpx;
-  color: #bfbfbf;
+  color: #999999;
 }
 </style>

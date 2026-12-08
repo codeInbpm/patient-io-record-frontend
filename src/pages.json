@@ -19,7 +19,7 @@
       "path": "pages/auth/bind",
       "style": {
         "navigationBarTitleText": "身份绑定核验",
-        "navigationBarBackgroundColor": "#1677ff",
+        "navigationBarBackgroundColor": "#2B6DE5",
         "navigationBarTextStyle": "white"
       }
     },
@@ -155,12 +155,12 @@
   "globalStyle": {
     "navigationBarTextStyle": "white",
     "navigationBarTitleText": "夜婷护记",
-    "navigationBarBackgroundColor": "#1677ff",
-    "backgroundColor": "#f5f7fa"
+    "navigationBarBackgroundColor": "#2B6DE5",
+    "backgroundColor": "#F5F7FA"
   },
   "tabBar": {
-    "color": "#8c8c8c",
-    "selectedColor": "#1677ff",
+    "color": "#999999",
+    "selectedColor": "#2B6DE5",
     "backgroundColor": "#ffffff",
     "borderStyle": "black",
     "list": [

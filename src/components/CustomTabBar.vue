@@ -97,7 +97,7 @@ function handleSwitch(item) {
   display: flex;
   align-items: center;
   justify-content: space-around;
-  border-top: 1rpx solid #e8e8e8;
+  border-top: 1rpx solid #EBEDF0;
   z-index: 999;
   box-sizing: border-box;
 }
@@ -112,19 +112,19 @@ function handleSwitch(item) {
 }
 
 .tabbar-icon {
-  width: 48rpx;
-  height: 48rpx;
+  width: 44rpx;
+  height: 44rpx;
   margin-bottom: 4rpx;
 }
 
 .tabbar-label {
   font-size: 22rpx;
-  color: #8c8c8c;
+  color: #999999;
   line-height: 1.2;
 }
 
 .tabbar-item-active .tabbar-label {
-  color: #1677ff;
+  color: #2B6DE5;
   font-weight: 500;
 }
 </style>

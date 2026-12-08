@@ -31,18 +31,21 @@
     <!-- 未登录状态卡片 -->
     <view class="user-card unlogin-card" v-else @tap="goToLogin">
       <view class="avatar-wrap none">
-        <text class="avatar-text">👤</text>
+        <AppIcon name="user" :size="48" color="#FFFFFF" />
       </view>
       <view class="user-info">
         <text class="nickname">未登录微信账号</text>
-        <text class="unlogin-sub">点击前往微信一键授权登录 ›</text>
+        <view class="unlogin-sub-row">
+          <text class="unlogin-sub">点击前往微信一键授权登录</text>
+          <AppIcon name="chevron-right" :size="26" color="#999999" />
+        </view>
       </view>
     </view>
 
     <!-- 2. 微信登录按钮区（未登录时展示） -->
     <view class="login-action-card" v-if="!userStore.token">
       <button class="wechat-login-btn" type="primary" @tap="goToLogin">
-        <text class="wx-icon">💬</text> 前往微信一键授权登录
+        前往微信一键授权登录
       </button>
       <text class="login-tip">登录后会同步你的记录，不用重复填写</text>
     </view>
@@ -51,14 +54,19 @@
     <view class="menu-group" v-if="userStore.token">
       <view class="menu-title">临床身份管理</view>
       <view class="menu-item" v-if="!userStore.isBound" @tap="goToBind">
-        <text class="m-icon">🔑</text>
+        <view class="m-icon-box m-icon-box--warn">
+          <AppIcon name="shield-alert" :size="34" color="#FAAD14" />
+        </view>
         <text class="m-text highlight-text">前往身份核验与绑定（工号/床位）</text>
-        <text class="m-arrow">›</text>
+        <AppIcon name="chevron-right" :size="28" color="#999999" />
       </view>
       <view class="menu-item" v-else @tap="handleUnbind">
-        <text class="m-icon">🔄</text>
+        <view class="m-icon-box">
+          <AppIcon name="rich-transfer" :size="40" />
+        </view>
         <text class="m-text">解除当前临床身份绑定</text>
         <text class="m-sub">换绑其他工号/病床</text>
+        <AppIcon name="chevron-right" :size="28" color="#999999" />
       </view>
     </view>
 
@@ -67,35 +75,45 @@
       <view class="menu-title">{{ userStore.isPatient ? '快捷入口' : '护理工具与档案' }}</view>
       
       <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="openAddPatientModal">
-        <text class="m-icon">📝</text>
+        <view class="m-icon-box">
+          <AppIcon name="rich-archive" :size="40" />
+        </view>
         <text class="m-text highlight-blue">录入住院病患档案（新建档案）</text>
-        <text class="m-arrow">›</text>
+        <AppIcon name="chevron-right" :size="28" color="#999999" />
       </view>
 
       <view class="menu-item" v-if="userStore.isHeadNurse" @tap="goToNurseManage">
-        <text class="m-icon">👩‍⚕️</text>
+        <view class="m-icon-box">
+          <AppIcon name="rich-schedule" :size="40" />
+        </view>
         <text class="m-text">科室护士名册与排班管理（护士长）</text>
-        <text class="m-arrow">›</text>
+        <AppIcon name="chevron-right" :size="28" color="#999999" />
       </view>
 
       <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToHandoverHistory">
-        <text class="m-icon">🗂️</text>
+        <view class="m-icon-box m-icon-box--warn">
+          <AppIcon name="rich-handover" :size="40" />
+        </view>
         <text class="m-text">特殊交接班历史清册</text>
-        <text class="m-sub">按病区/个人查阅与归档</text>
-        <text class="m-arrow">›</text>
+        <text class="m-sub m-sub--muted">按病区/个人查阅与归档</text>
+        <AppIcon name="chevron-right" :size="28" color="#999999" />
       </view>
 
       <view class="menu-item" v-if="userStore.isHeadNurse || userStore.isNurse" @tap="goToDrugLibrary">
-        <text class="m-icon">💊</text>
+        <view class="m-icon-box m-icon-box--danger">
+          <AppIcon name="rich-pill" :size="40" />
+        </view>
         <text class="m-text">药品库</text>
-        <text class="m-sub">补液用药维护 / 规格核对</text>
-        <text class="m-arrow">›</text>
+        <text class="m-sub m-sub--muted">补液用药维护 / 规格核对</text>
+        <AppIcon name="chevron-right" :size="28" color="#999999" />
       </view>
 
       <view class="menu-item" v-if="userStore.isPatient" @tap="goToPatientHome">
-        <text class="m-icon">📋</text>
+        <view class="m-icon-box m-icon-box--success">
+          <AppIcon name="rich-infusion" :size="40" />
+        </view>
         <text class="m-text">我的记录（补记喝水、排尿）</text>
-        <text class="m-arrow">›</text>
+        <AppIcon name="chevron-right" :size="28" color="#999999" />
       </view>
     </view>
 
@@ -103,17 +121,23 @@
     <view class="menu-group">
       <view class="menu-title">系统与说明</view>
       <view class="menu-item" @tap="showHelpModal">
-        <text class="m-icon">📖</text>
+        <view class="m-icon-box">
+          <AppIcon name="rich-book" :size="40" />
+        </view>
         <text class="m-text">临床液体平衡出入量监测规范</text>
-        <text class="m-arrow">›</text>
+        <AppIcon name="chevron-right" :size="28" color="#999999" />
       </view>
       <view class="menu-item" @tap="onVersionTap">
-        <text class="m-icon">ℹ️</text>
+        <view class="m-icon-box m-icon-box--neutral">
+          <AppIcon name="info" :size="34" color="#666666" />
+        </view>
         <text class="m-text">系统版本</text>
         <text class="m-val">v{{ appVersion }}</text>
       </view>
       <view class="menu-item" v-if="pendingCount > 0" @tap="retrySync">
-        <text class="m-icon">📶</text>
+        <view class="m-icon-box m-icon-box--warn">
+          <AppIcon name="clock" :size="34" color="#FAAD14" />
+        </view>
         <text class="m-text">待同步记录</text>
         <text class="m-val warn-val">{{ pendingCount }} 条 · 点击重试</text>
       </view>
@@ -122,7 +146,8 @@
     <!-- 6. 退出登录入口（已登录时展示） -->
     <view class="logout-section" v-if="userStore.token">
       <button class="logout-btn" @tap="handleLogout">
-        🚪 退出当前微信登录
+        <AppIcon name="logout" :size="32" color="#FA5151" />
+        <text class="logout-btn-text">退出当前微信登录</text>
       </button>
     </view>
 
@@ -134,7 +159,9 @@
             <text class="guide-title">临床出入量监测规范</text>
             <text class="guide-sub">24小时护理液体平衡管理标准</text>
           </view>
-          <text class="guide-close" @tap="showGuideModal = false">✕</text>
+          <view class="guide-close" @tap="showGuideModal = false">
+            <AppIcon name="close" :size="34" color="#999999" />
+          </view>
         </view>
 
         <scroll-view scroll-y class="guide-body">
@@ -241,6 +268,7 @@ import { APP_VERSION, getBaseUrl, setBaseUrl } from '../../config'
 import { queueCount, flushQueue } from '../../utils/offline'
 import CustomTabBar from '../../components/CustomTabBar.vue'
 import PatientCreateModal from '../../components/PatientCreateModal.vue'
+import AppIcon from '../../components/common/AppIcon.vue'
 
 const userStore = useUserStore()
 
@@ -511,12 +539,12 @@ onShow(() => {
 }
 
 .sm-btn.primary {
-  background: #1677ff;
+  background: #2B6DE5;
   color: #ffffff;
 }
 
 .warn-val {
-  color: #fa8c16 !important;
+  color: #FAAD14 !important;
 }
 
 .container {
@@ -526,81 +554,90 @@ onShow(() => {
 
 .user-card {
   background: #ffffff;
-  border-radius: 20rpx;
-  padding: 36rpx 30rpx;
+  border-radius: 16rpx;
+  padding: 32rpx 28rpx;
   display: flex;
   align-items: center;
-  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.05);
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
   margin-bottom: 24rpx;
 }
 
 .unlogin-card {
-  border: 1px dashed #d9d9d9;
+  border: 1rpx dashed #E5E6EB;
 }
 
 .avatar-wrap {
-  width: 104rpx;
-  height: 104rpx;
+  width: 100rpx;
+  height: 100rpx;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   margin-right: 24rpx;
+  flex-shrink: 0;
 }
 
-.avatar-wrap.head { background: #fa8c16; }
-.avatar-wrap.nurse { background: #1677ff; }
-.avatar-wrap.patient { background: #52c41a; }
-.avatar-wrap.none { background: #d9d9d9; }
+.avatar-wrap.head { background: #FAAD14; }
+.avatar-wrap.nurse { background: #2B6DE5; }
+.avatar-wrap.patient { background: #07C160; }
+.avatar-wrap.none { background: #C9CDD4; }
 
 .avatar-text {
   color: #ffffff;
-  font-size: 42rpx;
-  font-weight: bold;
+  font-size: 40rpx;
+  font-weight: 600;
 }
 
 .user-info {
   flex: 1;
+  min-width: 0;
 }
 
 .name-row {
   display: flex;
   align-items: center;
-  gap: 16rpx;
+  gap: 14rpx;
   margin-bottom: 8rpx;
 }
 
 .nickname {
   font-size: 34rpx;
-  font-weight: bold;
-  color: #262626;
+  font-weight: 600;
+  color: #1A1A1A;
+}
+
+.unlogin-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  margin-top: 6rpx;
 }
 
 .unlogin-sub {
   font-size: 24rpx;
-  color: #8c8c8c;
-  margin-top: 6rpx;
+  color: #999999;
 }
 
 .role-badge {
-  font-size: 20rpx;
-  padding: 2rpx 14rpx;
-  border-radius: 6rpx;
+  font-size: 22rpx;
+  padding: 4rpx 14rpx;
+  border-radius: 8rpx;
   font-weight: 500;
 }
 
-.role-badge.head { background: #fff7e6; color: #fa8c16; border: 1px solid #ffd591; }
-.role-badge.nurse { background: #e6f4ff; color: #1677ff; border: 1px solid #91caff; }
-.role-badge.patient { background: #f6ffed; color: #52c41a; border: 1px solid #b7eb8f; }
-.role-badge.none { background: #fff1f0; color: #ff4d4f; border: 1px solid #ffa39e; }
+.role-badge.head { background: #FFF7E6; color: #D48806; }
+.role-badge.nurse { background: #E8F0FE; color: #2B6DE5; }
+.role-badge.patient { background: #E7F8EE; color: #07C160; }
+.role-badge.none { background: #FFECEC; color: #FA5151; }
 
 .sub-info {
   font-size: 24rpx;
-  color: #595959;
+  color: #666666;
+  font-variant-numeric: tabular-nums;
 }
 
 .sub-info.warn {
-  color: #fa8c16;
+  color: #FAAD14;
   font-weight: 500;
 }
 
@@ -650,73 +687,111 @@ onShow(() => {
   border-radius: 16rpx;
   margin-bottom: 24rpx;
   overflow: hidden;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
 }
 
 .menu-title {
-  padding: 20rpx 30rpx 10rpx 30rpx;
+  padding: 22rpx 28rpx 10rpx 28rpx;
   font-size: 24rpx;
-  color: #8c8c8c;
+  font-weight: 500;
+  color: #999999;
 }
 
 .menu-item {
   display: flex;
   align-items: center;
-  padding: 26rpx 30rpx;
-  border-bottom: 1px solid #f8f8f8;
+  padding: 24rpx 28rpx;
+  border-bottom: 1rpx solid #EBEDF0;
 }
 
 .menu-item:last-child {
   border-bottom: none;
 }
 
-.m-icon {
-  font-size: 36rpx;
+.menu-item:active {
+  background-color: #F5F7FA;
+}
+
+.m-icon-box {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 12rpx;
+  background-color: #E8F0FE;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin-right: 20rpx;
+  flex-shrink: 0;
+}
+
+.m-icon-box--warn {
+  background-color: #FFF7E6;
+}
+
+.m-icon-box--success {
+  background-color: #E7F8EE;
+}
+
+.m-icon-box--neutral {
+  background-color: #F5F7FA;
+}
+
+.m-icon-box--danger {
+  background-color: #FFECEC;
 }
 
 .m-text {
   font-size: 28rpx;
-  color: #262626;
+  color: #1A1A1A;
   flex: 1;
 }
 
 .highlight-text {
-  color: #1677ff;
-  font-weight: bold;
-}
-
-.m-arrow {
-  font-size: 32rpx;
-  color: #bfbfbf;
+  color: #2B6DE5;
+  font-weight: 600;
 }
 
 .m-sub {
   font-size: 24rpx;
-  color: #ff4d4f;
+  color: #FA5151;
+  margin-right: 8rpx;
+}
+
+.m-sub--muted {
+  color: #999999;
 }
 
 .m-val {
   font-size: 24rpx;
-  color: #8c8c8c;
+  color: #999999;
+  font-variant-numeric: tabular-nums;
 }
 
 .logout-section {
-  margin-top: 40rpx;
+  margin-top: 36rpx;
 }
 
 .logout-btn {
   background: #ffffff;
-  color: #ff4d4f;
-  border: 1px solid #ffa39e;
-  border-radius: 44rpx;
+  color: #FA5151;
+  border: 1rpx solid #FFCCC7;
+  border-radius: 999rpx;
   font-size: 28rpx;
-  font-weight: bold;
+  font-weight: 500;
   height: 88rpx;
-  line-height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+
+.logout-btn-text {
+  line-height: 1;
 }
 
 .highlight-blue {
-  color: #1677ff;
+  color: #2B6DE5;
   font-weight: 500;
 }
 

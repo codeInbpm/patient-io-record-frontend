@@ -1,31 +1,33 @@
-/* 医疗出入量主题变量 */
-$theme-primary: #1677ff;
-$theme-success: #52c41a; // 入量代表色（绿色）
-$theme-warning: #fa8c16; // 出量代表色（橙色/黄色）
-$theme-danger: #ff4d4f;  // 异常报警色
-$theme-info: #13c2c2;
-$theme-bg: #f5f7fa;
-$theme-card-bg: #ffffff;
-$theme-border: #e8e8e8;
-$theme-text-main: #262626;
-$theme-text-sub: #8c8c8c;
+@import '@/styles/variables.scss';
 
-/* 药品库视觉规范 v1.0 设计令牌（A 打底融合版） */
-$ui-primary: #1677ff;
-$ui-primary-press: #0958d9;
-$ui-primary-50: #eff6ff;
-$ui-bg-page: #f5f7fa;
-$ui-surface: #ffffff;
-$ui-border: #e8edf3;
-$ui-text-1: #1f2937;
-$ui-text-2: #64748b;
-$ui-text-3: #94a3b8;
-$ui-danger: #cf1322;
-$ui-danger-50: #fff1f0;
-$ui-danger-200: #ffccc7;
-$ui-danger-800: #871400;
-$ui-warn: #d46b08;
-$ui-warn-50: #fff7e6;
-$ui-warn-border: #ffd591;
-$ui-mute: #8c8c8c;
-$ui-mute-50: #f5f5f5;
+/* 医疗出入量主题变量（已对齐 Design System v2.0） */
+$theme-primary: $color-primary;
+$theme-success: $color-success;
+$theme-warning: $color-warning;
+$theme-danger: $color-danger;
+$theme-info: #13c2c2;
+$theme-bg: $color-bg-page;
+$theme-card-bg: $color-bg-card;
+$theme-border: $color-border;
+$theme-text-main: $color-text-primary;
+$theme-text-sub: $color-text-secondary;
+
+/* 药品库视觉规范 v1.0 设计令牌（已对齐 Design System v2.0） */
+$ui-primary: $color-primary;
+$ui-primary-press: $color-primary-hover;
+$ui-primary-50: $color-primary-light;
+$ui-bg-page: $color-bg-page;
+$ui-surface: $color-bg-card;
+$ui-border: $color-divider;
+$ui-text-1: $color-text-primary;
+$ui-text-2: $color-text-secondary;
+$ui-text-3: $color-text-muted;
+$ui-danger: $color-danger;
+$ui-danger-50: $color-danger-light;
+$ui-danger-200: $color-danger-border;
+$ui-danger-800: #B71C1C;
+$ui-warn: $color-warning;
+$ui-warn-50: $color-warning-light;
+$ui-warn-border: $color-warning-border;
+$ui-mute: $color-text-muted;
+$ui-mute-50: $color-bg-subtle;
