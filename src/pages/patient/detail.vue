@@ -1,5 +1,8 @@
 <template>
   <view class="container">
+    <!-- 自定义导航栏：标题在 iOS/Android 均完整显示 -->
+    <CustomNavBar title="病人出入量详情" />
+
     <!-- 病患基本信息卡 -->
     <view class="patient-header" v-if="patient">
       <view class="title-row">
@@ -270,6 +273,7 @@
 import { ref, computed, nextTick } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '../../stores/user'
+import CustomNavBar from '../../components/CustomNavBar.vue'
 import { getPatientDetailApi } from '../../api/patient'
 import {
   getDailyBalanceApi,

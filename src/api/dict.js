@@ -63,14 +63,31 @@ export function searchDrugsApi(kw, options = {}) {
  * 我的药品库（含待确认、已停用），个人自查自改用
  */
 export function getDrugLibraryApi(options = {}) {
+  const data = {
+    kw: options.kw || '',
+    page: options.page || 1,
+    size: options.size || 20
+  }
+  if (options.status !== undefined && options.status !== null && options.status !== '') {
+    data.status = options.status
+  }
+  if (options.highAlert !== undefined && options.highAlert !== null && options.highAlert !== '') {
+    data.highAlert = options.highAlert
+  }
   return request({
     url: '/v1/dict/drugs/library',
     method: 'GET',
-    data: {
-      kw: options.kw || '',
-      page: options.page || 1,
-      size: options.size || 20
-    }
+    data
+  })
+}
+
+/**
+ * 药品库统计：总数 / 启用 / 待确认 / 停用 / 高警示（全库口径，不受分页影响）
+ */
+export function getDrugStatsApi() {
+  return request({
+    url: '/v1/dict/drugs/stats',
+    method: 'GET'
   })
 }
 

@@ -101,9 +101,11 @@
             <text class="drug-note" v-if="drugNote(item)">备注：{{ drugNote(item) }}</text>
           </view>
 
-          <view class="meta-row">
-            <text class="meta-label">计划容量:</text>
-            <text class="meta-val font-bold">{{ item.capacity }} ml</text>
+          <view class="meta-row meta-split">
+            <view class="meta-pair">
+              <text class="meta-label">计划容量:</text>
+              <text class="meta-val font-bold">{{ item.capacity }} ml</text>
+            </view>
             <text class="nurse-label">经办: {{ item.nurseName }}</text>
           </view>
 
@@ -136,21 +138,33 @@
               />
             </block>
           </view>
-          <!-- F13 巡视状态摘要 -->
-          <view class="patrol-strip" :class="{ due: item.needPatrol }">
-            <text v-if="item.needPatrol" class="patrol-strip-warn">待巡视（已逾 {{ formatMinutesHM(item.minutesSinceLastPatrol) }}）</text>
-            <text v-else-if="item.patrolCount > 0" class="patrol-strip-ok">
-              已巡视 {{ item.patrolCount }} 次 · {{ formatMinutesHM(item.minutesSinceLastPatrol || 0) }}前{{ item.lastPatrolStatus === 'ABNORMAL' ? '（上次异常）' : '' }}
-            </text>
-            <text v-else class="patrol-strip-muted">尚未巡视打卡</text>
+          <!-- F13 巡视状态摘要（点击可查看历次巡视明细与异常原因） -->
+          <view
+            class="patrol-strip"
+            :class="{ abnormal: item.lastPatrolStatus === 'ABNORMAL', due: item.needPatrol && item.lastPatrolStatus !== 'ABNORMAL' }"
+            @tap="openPatrolHistoryModal(item)"
+          >
+            <view class="patrol-strip-main">
+              <text v-if="item.lastPatrolStatus === 'ABNORMAL'" class="patrol-strip-err">
+                上次巡视异常 · 已巡视 {{ item.patrolCount || 0 }} 次
+              </text>
+              <text v-else-if="item.needPatrol" class="patrol-strip-warn">
+                待巡视（已逾 {{ formatMinutesHM(item.minutesSinceLastPatrol) }}）
+              </text>
+              <text v-else-if="item.patrolCount > 0" class="patrol-strip-ok">
+                已巡视 {{ item.patrolCount }} 次 · {{ formatMinutesHM(item.minutesSinceLastPatrol || 0) }}前正常
+              </text>
+              <text v-else class="patrol-strip-muted">尚未巡视打卡</text>
+            </view>
+            <text class="patrol-strip-link" v-if="item.patrolCount > 0">查看明细 ›</text>
           </view>
         </view>
 
         <view class="card-actions">
-          <button class="patrol-btn" size="mini" @tap="openPatrolModal(item)">
+          <button class="action-btn patrol-btn" @tap="openPatrolModal(item)">
             巡视打卡
           </button>
-          <button class="end-btn" size="mini" @tap="openEndModal(item)">
+          <button class="action-btn end-btn" @tap="openEndModal(item)">
             拔针确认
           </button>
         </view>
@@ -229,6 +243,24 @@
               />
             </block>
           </view>
+
+          <!-- 已结束记录的巡视摘要 -->
+          <view
+            class="patrol-strip"
+            :class="{ abnormal: item.lastPatrolStatus === 'ABNORMAL' }"
+            v-if="item.patrolCount > 0"
+            @tap="openPatrolHistoryModal(item)"
+          >
+            <view class="patrol-strip-main">
+              <text v-if="item.lastPatrolStatus === 'ABNORMAL'" class="patrol-strip-err">
+                共巡视 {{ item.patrolCount }} 次（含异常记录）
+              </text>
+              <text v-else class="patrol-strip-ok">
+                共巡视 {{ item.patrolCount }} 次（全部正常）
+              </text>
+            </view>
+            <text class="patrol-strip-link">查看明细 ›</text>
+          </view>
         </view>
       </view>
 
@@ -263,6 +295,40 @@
           </radio-group>
         </view>
 
+        <!-- 提前拔针/中断：必须选择合规的拔针时间（不可早于扎针开始时间，也不可晚于当前时间） -->
+        <view class="modal-form-item" v-if="endStatus === 'STOPPED'">
+          <view class="end-time-head">
+            <text class="modal-label">实际拔针时间:</text>
+            <text class="end-start-tip" v-if="currentEndingItem?.startTime">
+              扎针时间 {{ currentEndingItem.startTime.substring(5, 16) }}
+            </text>
+          </view>
+          <view class="time-select-row">
+            <view class="time-col">
+              <picker
+                mode="date"
+                :value="endDateStr"
+                :start="endMinDateStr"
+                :end="endMaxDateStr"
+                @change="onEndDateChange"
+              >
+                <view class="time-picker-val">{{ endDateStr }} ▾</view>
+              </picker>
+            </view>
+            <view class="time-col">
+              <picker
+                mode="time"
+                :value="endTimeStr"
+                :start="endMinTimeStr"
+                :end="endMaxTimeStr"
+                @change="onEndTimeChange"
+              >
+                <view class="time-picker-val highlight">{{ endTimeStr }} ▾</view>
+              </picker>
+            </view>
+          </view>
+        </view>
+
         <view class="modal-form-item">
           <text class="modal-label">拔针备注 (选填):</text>
           <input class="modal-input" v-model="endRemark" placeholder="如穿刺部位正常、回血等" />
@@ -286,17 +352,32 @@
         <scroll-view scroll-y class="add-form-scroll">
           <!-- 1. 选择在床病患 -->
           <view class="modal-form-item">
-            <text class="modal-label required">第一步：选择在床患者 *</text>
-            <view class="bed-select-scroll">
-              <view
-                v-for="p in inBedPatients"
-                :key="p.id"
-                :class="['bed-select-chip', addForm.patientId === p.id ? 'active' : '']"
-                @tap="selectPatient(p)"
-              >
-                <text class="b-no">{{ p.bedNo }}</text>
-                <text class="b-name">{{ p.patientName }}</text>
+            <view class="bed-select-head">
+              <text class="modal-label required">第一步：选择在床患者 *</text>
+              <view class="bed-selected-pill" v-if="selectedAddPatient">
+                <text class="bed-selected-dot"></text>
+                <text>已选 {{ selectedAddPatient.bedNo }} · {{ selectedAddPatient.patientName }}</text>
               </view>
+              <text class="bed-count-tip" v-else-if="inBedPatients.length > 0">共 {{ inBedPatients.length }} 人</text>
+            </view>
+            <view class="bed-select-panel" v-if="inBedPatients.length > 0">
+              <view class="bed-select-scroll">
+                <view
+                  v-for="p in inBedPatients"
+                  :key="p.id"
+                  :class="['bed-select-chip', addForm.patientId === p.id ? 'active' : '']"
+                  @tap="selectPatient(p)"
+                >
+                  <view class="bed-check-mark" v-if="addForm.patientId === p.id">✓</view>
+                  <text class="b-no">{{ p.bedNo }}</text>
+                  <text class="b-name">{{ p.patientName }}</text>
+                </view>
+              </view>
+            </view>
+            <view class="bed-empty-box" v-else>
+              <text class="bed-empty-title">当前病区暂无在床患者</text>
+              <text class="bed-empty-desc">请先在病房工作台办理患者入科或刷新重试</text>
+              <view class="bed-empty-refresh" @tap="loadData">刷新患者列表</view>
             </view>
           </view>
 
@@ -413,9 +494,13 @@
           </view>
         </scroll-view>
 
-        <view class="modal-btns">
+        <view class="modal-btns add-modal-btns">
           <button class="m-btn cancel" @tap="showAddModal = false">取消</button>
-          <button class="m-btn confirm-add" :loading="addSubmitting" @tap="submitAddInfusion">
+          <button
+            :class="['m-btn', 'confirm-add', inBedPatients.length === 0 ? 'is-disabled' : '']"
+            :loading="addSubmitting"
+            @tap="submitAddInfusion"
+          >
             确认登记并开始监护
           </button>
         </view>
@@ -490,13 +575,76 @@
         </view>
       </view>
     </view>
+
+    <!-- 弹窗四：巡视记录明细弹窗 -->
+    <view class="modal-mask" v-if="showPatrolHistoryModal" @tap="showPatrolHistoryModal = false">
+      <view class="modal-box add-modal-box" @tap.stop>
+        <view class="modal-header">
+          <text class="modal-title">巡视记录明细</text>
+          <text class="modal-close" @tap="showPatrolHistoryModal = false">✕</text>
+        </view>
+
+        <view class="modal-patient-info">
+          {{ patrolHistoryItem?.bedNo }} - {{ patrolHistoryItem?.patientName }} ({{ patrolHistoryItem?.capacity }}ml)
+        </view>
+
+        <scroll-view scroll-y class="patrol-history-scroll">
+          <view class="ph-state" v-if="patrolHistoryLoading">加载巡视记录中…</view>
+          <view class="ph-state" v-else-if="patrolHistoryList.length === 0">暂无巡视打卡记录</view>
+
+          <view
+            v-else
+            v-for="p in patrolHistoryList"
+            :key="p.id"
+            :class="['ph-item', p.status === 'ABNORMAL' ? 'is-abnormal' : '']"
+          >
+            <view class="ph-head">
+              <view class="ph-time-nurse">
+                <text class="ph-time">{{ formatPatrolTime(p.patrolTime) }}</text>
+                <text class="ph-nurse">{{ p.nurseName || '当班护士' }}</text>
+              </view>
+              <text :class="['ph-status', p.status === 'ABNORMAL' ? 'abnormal' : 'normal']">
+                {{ p.status === 'ABNORMAL' ? '发现异常' : '正常通畅' }}
+              </text>
+            </view>
+
+            <view class="ph-abnormal-box" v-if="p.status === 'ABNORMAL' && p.abnormalReason">
+              <text class="ph-abnormal-label">异常原因：</text>
+              <text class="ph-abnormal-val">{{ p.abnormalReason }}</text>
+            </view>
+
+            <view class="ph-metrics" v-if="p.dripRate || p.remainingMl !== null && p.remainingMl !== undefined">
+              <text class="ph-chip" v-if="p.dripRate">
+                滴速 {{ p.dripRate }} {{ p.dripUnit === 'ML_H' ? 'ml/h' : '滴/分' }}
+              </text>
+              <text class="ph-chip" v-if="p.remainingMl !== null && p.remainingMl !== undefined">
+                估算剩余 {{ p.remainingMl }} ml
+              </text>
+            </view>
+
+            <view class="ph-remark" v-if="p.remark">
+              备注：{{ p.remark }}
+            </view>
+          </view>
+        </scroll-view>
+
+        <view class="modal-btns">
+          <button class="m-btn cancel" @tap="showPatrolHistoryModal = false">关闭</button>
+          <button
+            v-if="patrolHistoryItem?.status === 'INFUSING'"
+            class="m-btn confirm-add"
+            @tap="goPatrolFromHistory"
+          >立即巡视打卡</button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onUnmounted } from 'vue'
 import { onShow, onHide, onPullDownRefresh } from '@dcloudio/uni-app'
-import { getActiveInfusionsApi, getCompletedInfusionsApi, endInfusionApi, createInfusionApi, uploadInfusionImageApi, addInfusionPatrolApi } from '../../api/infusion'
+import { getActiveInfusionsApi, getCompletedInfusionsApi, endInfusionApi, createInfusionApi, uploadInfusionImageApi, addInfusionPatrolApi, getInfusionPatrolsApi } from '../../api/infusion'
 import { getPatientsApi } from '../../api/patient'
 import { useUserStore } from '../../stores/user'
 import StateView from '../../components/StateView.vue'
@@ -532,6 +680,36 @@ const currentEndingItem = ref(null)
 const endAmount = ref(0)
 const endStatus = ref('COMPLETED')
 const endRemark = ref('')
+const endDateStr = ref('')
+const endTimeStr = ref('')
+
+const endMinDateStr = computed(() => {
+  const st = currentEndingItem.value?.startTime
+  return st ? st.substring(0, 10) : ''
+})
+
+const endMaxDateStr = computed(() => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+})
+
+const endMinTimeStr = computed(() => {
+  const st = currentEndingItem.value?.startTime
+  if (!st || !endDateStr.value) return '00:00'
+  if (endDateStr.value === st.substring(0, 10)) {
+    return st.substring(11, 16) || '00:00'
+  }
+  return '00:00'
+})
+
+const endMaxTimeStr = computed(() => {
+  if (!endDateStr.value) return '23:59'
+  if (endDateStr.value === endMaxDateStr.value) {
+    const now = new Date()
+    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  }
+  return '23:59'
+})
 
 const formatMinutesHM = (mins) => {
   const abs = Math.abs(Math.round(Number(mins || 0)))
@@ -593,6 +771,41 @@ const submitPatrol = async () => {
   }
 }
 
+// 巡视记录明细弹窗状态
+const showPatrolHistoryModal = ref(false)
+const patrolHistoryLoading = ref(false)
+const patrolHistoryItem = ref(null)
+const patrolHistoryList = ref([])
+
+const formatPatrolTime = (t) => {
+  if (!t) return '—'
+  return String(t).replace('T', ' ').substring(5, 16)
+}
+
+const openPatrolHistoryModal = async (item) => {
+  if (!item || !item.patrolCount) return
+  patrolHistoryItem.value = item
+  patrolHistoryList.value = []
+  showPatrolHistoryModal.value = true
+  patrolHistoryLoading.value = true
+  try {
+    const res = await getInfusionPatrolsApi(item.id)
+    patrolHistoryList.value = Array.isArray(res) ? res : []
+  } catch (e) {
+    patrolHistoryList.value = []
+  } finally {
+    patrolHistoryLoading.value = false
+  }
+}
+
+const goPatrolFromHistory = () => {
+  const target = patrolHistoryItem.value
+  showPatrolHistoryModal.value = false
+  if (target) {
+    openPatrolModal(target)
+  }
+}
+
 // 直接添加补液弹窗状态
 const showAddModal = ref(false)
 const addSubmitting = ref(false)
@@ -614,6 +827,10 @@ const addForm = reactive({
   remark: '',
   syncToIntake: true
 })
+
+const selectedAddPatient = computed(() =>
+  inBedPatients.value.find(p => p.id === addForm.patientId) || null
+)
 
 const pad = (n) => (n < 10 ? '0' + n : n)
 const getTodayDateStr = () => {
@@ -742,14 +959,75 @@ const openEndModal = (item) => {
   endAmount.value = item.capacity
   endStatus.value = 'COMPLETED'
   endRemark.value = ''
+  const now = new Date()
+  endDateStr.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  endTimeStr.value = `${pad(now.getHours())}:${pad(now.getMinutes())}`
   showEndModal.value = true
 }
 
+const parseDateTimeMs = (str) => {
+  if (!str) return NaN
+  return new Date(String(str).replace(' ', 'T')).getTime()
+}
+
+const validateEndTime = (dateStr, timeStr, silent = false) => {
+  const chosenStr = `${dateStr} ${timeStr}:00`
+  const chosenMs = parseDateTimeMs(chosenStr)
+  const startStr = currentEndingItem.value?.startTime
+  const startMs = parseDateTimeMs(startStr)
+  if (!isNaN(startMs) && chosenMs < startMs) {
+    if (!silent) {
+      uni.showToast({ title: `拔针时间不能早于扎针时间（${startStr.substring(5, 16)}）`, icon: 'none' })
+    }
+    return false
+  }
+  // 允许最多 59 秒的当前分钟内误差
+  const nowMs = Date.now() + 59000
+  if (chosenMs > nowMs) {
+    if (!silent) {
+      uni.showToast({ title: '拔针时间不能晚于当前时间', icon: 'none' })
+    }
+    return false
+  }
+  return true
+}
+
+const onEndDateChange = (e) => {
+  const nextDate = e?.detail?.value
+  if (!nextDate) return
+  endDateStr.value = nextDate
+  // 若切换日期后原时间早于最小值或晚于最大值，自动修正到边界值
+  if (endDateStr.value === endMinDateStr.value && endTimeStr.value < endMinTimeStr.value) {
+    endTimeStr.value = endMinTimeStr.value
+    uni.showToast({ title: '已自动调整为不早于扎针时间', icon: 'none' })
+  } else if (endDateStr.value === endMaxDateStr.value && endTimeStr.value > endMaxTimeStr.value) {
+    endTimeStr.value = endMaxTimeStr.value
+  }
+}
+
+const onEndTimeChange = (e) => {
+  const nextTime = e?.detail?.value
+  if (!nextTime) return
+  if (!validateEndTime(endDateStr.value, nextTime)) return
+  endTimeStr.value = nextTime
+}
+
 const submitEnd = async () => {
+  if (endStatus.value === 'STOPPED') {
+    if (!endDateStr.value || !endTimeStr.value) {
+      uni.showToast({ title: '请选择实际拔针时间', icon: 'none' })
+      return
+    }
+    if (!validateEndTime(endDateStr.value, endTimeStr.value)) {
+      return
+    }
+  }
   ending.value = true
   try {
     const now = new Date()
-    const actualEndTime = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+    const actualEndTime = endStatus.value === 'STOPPED'
+      ? `${endDateStr.value} ${endTimeStr.value}:00`
+      : `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
 
     await endInfusionApi({
       infusionId: currentEndingItem.value.id,
@@ -783,9 +1061,7 @@ const openAddModal = () => {
   customUsageInput.value = ''
   addImages.value = []
 
-  if (inBedPatients.value.length > 0) {
-    addForm.patientId = inBedPatients.value[0].id
-  }
+  addForm.patientId = inBedPatients.value.length > 0 ? inBedPatients.value[0].id : null
   calcAddEndTime()
   showAddModal.value = true
 }
@@ -879,6 +1155,10 @@ const chooseAndUploadImage = () => {
 
 // 提交补液登记
 const submitAddInfusion = async () => {
+  if (inBedPatients.value.length === 0) {
+    uni.showToast({ title: '当前病区暂无在床患者', icon: 'none' })
+    return
+  }
   if (!addForm.patientId) {
     uni.showToast({ title: '请选择在床病患', icon: 'none' })
     return
@@ -937,31 +1217,32 @@ const submitAddInfusion = async () => {
 .timeout-banner {
   display: flex;
   align-items: center;
-  background: #fff1f0;
-  border: 1px solid #ffa39e;
-  border-radius: 12rpx;
-  padding: 16rpx 20rpx;
-  margin: 0 0 16rpx 0;
+  gap: 10rpx;
+  background: #fff2f0;
+  border: 1rpx solid #ffccc7;
+  border-radius: 14rpx;
+  padding: 16rpx 22rpx;
+  margin: 0 0 20rpx 0;
 }
 
 .tb-icon {
   font-size: 30rpx;
-  margin-right: 10rpx;
+  line-height: 1;
 }
 
 .tb-text {
-  font-size: 28rpx;
+  font-size: 27rpx;
   color: #cf1322;
-  font-weight: bold;
+  font-weight: 600;
 }
 
 .summary-card {
   display: flex;
   background: #ffffff;
-  border-radius: 16rpx;
-  padding: 24rpx 0;
+  border-radius: 20rpx;
+  padding: 26rpx 0;
   margin-bottom: 20rpx;
-  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.04);
+  box-shadow: 0 4rpx 16rpx rgba(15, 23, 42, 0.05);
 }
 
 .summary-item {
@@ -1002,92 +1283,112 @@ const submitAddInfusion = async () => {
   justify-content: space-between;
   align-items: center;
   background: #ffffff;
-  border-radius: 14rpx;
+  border-radius: 18rpx;
   padding: 18rpx 24rpx;
   margin-bottom: 20rpx;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.03);
+  box-shadow: 0 4rpx 16rpx rgba(15, 23, 42, 0.05);
 }
 
 .ward-title {
   display: flex;
   align-items: center;
   gap: 12rpx;
+  flex: 1;
+  min-width: 0;
 }
 
 .ward-tag {
   background: #e6f4ff;
   color: #1677ff;
   font-size: 20rpx;
-  padding: 2rpx 10rpx;
-  border-radius: 6rpx;
-  font-weight: bold;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  font-weight: 600;
+  flex-shrink: 0;
 }
 
 .ward-name {
-  font-size: 26rpx;
-  font-weight: bold;
-  color: #303133;
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #1f2937;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .quick-add-btn {
-  background: #1677ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background: linear-gradient(135deg, #2b85ff, #1677ff);
   color: #ffffff;
   font-size: 26rpx;
-  border-radius: 30rpx;
-  padding: 0 24rpx;
-  height: 56rpx;
-  line-height: 56rpx;
+  font-weight: 600;
+  border-radius: 32rpx;
+  padding: 0 26rpx;
+  height: 62rpx;
+  line-height: 1;
   margin: 0;
-  display: flex;
-  align-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 4rpx 12rpx rgba(22, 119, 255, 0.25);
+}
+
+.quick-add-btn::after {
+  border: none;
 }
 
 .btn-icon {
-  font-size: 28rpx;
+  font-size: 26rpx;
+  line-height: 1;
   margin-right: 6rpx;
 }
 
 .tab-segment {
   display: flex;
-  background: #eef0f4;
-  border-radius: 12rpx;
-  padding: 6rpx;
+  background: #e9eef5;
+  border-radius: 16rpx;
+  padding: 8rpx;
   margin-bottom: 24rpx;
 }
 
 .tab-item {
   flex: 1;
-  text-align: center;
-  padding: 16rpx 0;
-  font-size: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 64rpx;
+  line-height: 1;
+  font-size: 27rpx;
   color: #595959;
-  border-radius: 8rpx;
+  border-radius: 12rpx;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .tab-item.active {
   background: #ffffff;
   color: #1677ff;
-  font-weight: bold;
-  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
+  font-weight: 600;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.08);
 }
 
 .card {
   background: #ffffff;
-  border-radius: 16rpx;
-  padding: 24rpx;
-  margin-bottom: 20rpx;
-  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.04);
+  border-radius: 20rpx;
+  padding: 26rpx;
+  margin-bottom: 22rpx;
+  box-shadow: 0 4rpx 16rpx rgba(15, 23, 42, 0.05);
   border-left: 8rpx solid #1677ff;
 }
 
 .card.is-warn {
   border-left-color: #faad14;
-  background-color: #fffdf5;
+  background-color: #fffdf6;
 }
 
 .card.is-timeout {
   border-left-color: #ff4d4f;
-  background-color: #fff5f5;
+  background-color: #fff7f7;
 }
 
 .card.completed-card {
@@ -1098,17 +1399,30 @@ const submitAddInfusion = async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16rpx;
+  gap: 16rpx;
+  margin-bottom: 18rpx;
+}
+
+.bed-patient {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  flex: 1;
+  min-width: 0;
 }
 
 .bed-badge {
-  font-size: 32rpx;
-  font-weight: bold;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  font-weight: 700;
+  line-height: 1.2;
   color: #1677ff;
   background: #e6f4ff;
   padding: 6rpx 16rpx;
-  border-radius: 8rpx;
-  margin-right: 14rpx;
+  border-radius: 10rpx;
+  flex-shrink: 0;
 }
 
 .bed-badge.gray {
@@ -1117,16 +1431,24 @@ const submitAddInfusion = async () => {
 }
 
 .patient-name {
-  font-size: 30rpx;
-  font-weight: bold;
-  color: #262626;
+  font-size: 31rpx;
+  font-weight: 700;
+  color: #1f2937;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status-pill {
-  font-size: 24rpx;
-  padding: 6rpx 16rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23rpx;
+  line-height: 1.2;
+  padding: 8rpx 18rpx;
   border-radius: 30rpx;
-  font-weight: 500;
+  font-weight: 600;
+  flex-shrink: 0;
 }
 
 .pill-normal {
@@ -1261,6 +1583,16 @@ const submitAddInfusion = async () => {
   color: #595959;
 }
 
+.meta-row.meta-split {
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.meta-pair {
+  display: flex;
+  align-items: center;
+}
+
 .meta-row.highlight-row {
   background: #fafcff;
   padding: 8rpx 12rpx;
@@ -1270,7 +1602,8 @@ const submitAddInfusion = async () => {
 
 .meta-label {
   color: #8c8c8c;
-  width: 140rpx;
+  width: 136rpx;
+  flex-shrink: 0;
 }
 
 .meta-val {
@@ -1344,20 +1677,37 @@ const submitAddInfusion = async () => {
 
 .card-actions {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 16rpx;
-  padding-top: 16rpx;
-  border-top: 1rpx dashed #f0f0f0;
+  align-items: center;
+  gap: 20rpx;
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx dashed #e8edf5;
+}
+
+.action-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 24rpx;
+  height: 70rpx;
+  line-height: 1;
+  font-size: 27rpx;
+  font-weight: 600;
+  border-radius: 35rpx;
+  white-space: nowrap;
+}
+
+.action-btn::after {
+  border: none;
 }
 
 .end-btn {
-  background: #ff4d4f;
+  background: linear-gradient(135deg, #ff5c5e, #ff4d4f);
   color: #ffffff;
-  font-size: 26rpx;
-  border-radius: 30rpx;
-  padding: 0 28rpx;
-  height: 60rpx;
-  line-height: 60rpx;
+  box-shadow: 0 4rpx 12rpx rgba(255, 77, 79, 0.24);
 }
 
 .empty-box {
@@ -1380,13 +1730,23 @@ const submitAddInfusion = async () => {
 
 .empty-add-btn {
   margin-top: 24rpx;
-  background: #1677ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background: linear-gradient(135deg, #2b85ff, #1677ff);
   color: #ffffff;
   font-size: 28rpx;
-  border-radius: 36rpx;
-  padding: 0 40rpx;
-  height: 72rpx;
-  line-height: 72rpx;
+  font-weight: 600;
+  border-radius: 38rpx;
+  padding: 0 42rpx;
+  height: 76rpx;
+  line-height: 1;
+  box-shadow: 0 6rpx 16rpx rgba(22, 119, 255, 0.25);
+}
+
+.empty-add-btn::after {
+  border: none;
 }
 
 /* 悬浮加号按钮 (FAB) */
@@ -1468,7 +1828,9 @@ const submitAddInfusion = async () => {
 }
 
 .add-form-scroll {
-  max-height: 60vh;
+  flex: 1;
+  min-height: 0;
+  max-height: 62vh;
 }
 
 .modal-patient-info {
@@ -1505,38 +1867,175 @@ const submitAddInfusion = async () => {
   font-size: 28rpx;
 }
 
-.bed-select-scroll {
+.bed-select-head {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 12rpx;
-  max-height: 180rpx;
+  margin-bottom: 12rpx;
+}
+
+.bed-select-head .modal-label {
+  margin-bottom: 0;
+}
+
+.bed-selected-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 4rpx 14rpx;
+  background: #eff6ff;
+  border: 1rpx solid #bfdbfe;
+  border-radius: 20rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #1677ff;
+  max-width: 280rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bed-selected-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: #1677ff;
+  flex-shrink: 0;
+}
+
+.bed-count-tip {
+  font-size: 22rpx;
+  color: #94a3b8;
+}
+
+.bed-select-panel {
+  background: #f8fafc;
+  border: 1rpx solid #eef2f6;
+  border-radius: 16rpx;
+  padding: 14rpx;
+}
+
+.bed-select-scroll {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12rpx;
+  max-height: 224rpx;
   overflow-y: auto;
 }
 
-.bed-select-chip {
-  border: 1rpx solid #dcdfe6;
-  border-radius: 10rpx;
-  padding: 8rpx 16rpx;
+.bed-empty-box {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 110rpx;
+  justify-content: center;
+  padding: 28rpx 24rpx;
+  background: #f8fafc;
+  border: 1rpx dashed #cbd5e1;
+  border-radius: 12rpx;
+  text-align: center;
+}
+
+.bed-empty-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.bed-empty-desc {
+  font-size: 22rpx;
+  color: #94a3b8;
+  margin-top: 6rpx;
+  line-height: 1.4;
+}
+
+.bed-empty-refresh {
+  margin-top: 16rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 52rpx;
+  line-height: 1;
+  padding: 0 24rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #1677ff;
+  background: #eff6ff;
+  border: 1rpx solid #bfdbfe;
+  border-radius: 26rpx;
+}
+
+.bed-select-chip {
+  position: relative;
+  background: #ffffff;
+  border: 1.5rpx solid #e2e8f0;
+  border-radius: 14rpx;
+  padding: 14rpx 10rpx 12rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.03);
+  transition: all 0.15s ease;
 }
 
 .bed-select-chip.active {
   border-color: #1677ff;
-  background: #e6f4ff;
+  background: linear-gradient(135deg, #f0f7ff 0%, #e0edff 100%);
+  box-shadow: 0 4rpx 12rpx rgba(22, 119, 255, 0.16);
+}
+
+.bed-check-mark {
+  position: absolute;
+  top: -1rpx;
+  right: -1rpx;
+  width: 28rpx;
+  height: 24rpx;
+  border-radius: 0 12rpx 0 12rpx;
+  background: #1677ff;
+  color: #ffffff;
+  font-size: 18rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .bed-select-chip .b-no {
-  font-size: 26rpx;
-  font-weight: bold;
-  color: #1677ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rpx 12rpx;
+  border-radius: 10rpx;
+  background: #f1f5f9;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.3;
+}
+
+.bed-select-chip.active .b-no {
+  background: #1677ff;
+  color: #ffffff;
 }
 
 .bed-select-chip .b-name {
-  font-size: 22rpx;
-  color: #595959;
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  font-weight: 500;
+  color: #475569;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bed-select-chip.active .b-name {
+  color: #0f172a;
+  font-weight: 600;
 }
 
 .chip-group {
@@ -1658,6 +2157,26 @@ const submitAddInfusion = async () => {
   gap: 24rpx;
 }
 
+.end-time-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 12rpx;
+}
+
+.end-time-head .modal-label {
+  margin-bottom: 0;
+}
+
+.end-start-tip {
+  font-size: 22rpx;
+  color: #1677ff;
+  background: #eff6ff;
+  padding: 4rpx 14rpx;
+  border-radius: 16rpx;
+}
+
 .radio-label {
   font-size: 26rpx;
   color: #262626;
@@ -1665,21 +2184,45 @@ const submitAddInfusion = async () => {
 
 .modal-btns {
   display: flex;
+  align-items: center;
   gap: 20rpx;
   margin-top: 24rpx;
+  flex-shrink: 0;
 }
 
 .m-btn {
   flex: 1;
-  height: 76rpx;
-  line-height: 76rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 24rpx;
+  height: 80rpx;
+  line-height: 1;
   font-size: 28rpx;
-  border-radius: 38rpx;
+  font-weight: 600;
+  border-radius: 40rpx;
+  white-space: nowrap;
+}
+
+.m-btn::after {
+  border: none;
 }
 
 .m-btn.cancel {
   background: #f5f5f5;
   color: #595959;
+}
+
+.add-modal-btns .m-btn.cancel {
+  flex: 0.85;
+  min-width: 150rpx;
+}
+
+.add-modal-btns .m-btn.confirm-add {
+  flex: 1.85;
+  padding: 0 28rpx;
 }
 
 .m-btn.confirm {
@@ -1688,20 +2231,49 @@ const submitAddInfusion = async () => {
 }
 
 .m-btn.confirm-add {
-  background: #1677ff;
+  background: linear-gradient(135deg, #2b85ff, #1677ff);
   color: #ffffff;
+  box-shadow: 0 6rpx 16rpx rgba(22, 119, 255, 0.25);
+}
+
+.m-btn.confirm-add.is-disabled {
+  background: #cbd5e1;
+  color: #ffffff;
+  box-shadow: none;
 }
 
 .patrol-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
   margin-top: 14rpx;
-  padding: 10rpx 16rpx;
-  border-radius: 10rpx;
+  padding: 12rpx 18rpx;
+  border-radius: 12rpx;
   background: #f8fafc;
   font-size: 24rpx;
+}
+.patrol-strip-main {
+  flex: 1;
+  min-width: 0;
+}
+.patrol-strip-link {
+  font-size: 22rpx;
+  color: #1677ff;
+  font-weight: 600;
+  flex-shrink: 0;
 }
 .patrol-strip.due {
   background: #fff7ed;
   border: 1rpx solid #fed7aa;
+}
+.patrol-strip.abnormal {
+  background: #fff1f2;
+  border: 1rpx solid #fecdd3;
+}
+.patrol-strip-err {
+  color: #cf1322;
+  font-weight: 600;
 }
 .patrol-strip-warn {
   color: #c2410c;
@@ -1713,11 +2285,104 @@ const submitAddInfusion = async () => {
 .patrol-strip-muted {
   color: #94a3b8;
 }
+
+/* 巡视记录明细弹窗 */
+.patrol-history-scroll {
+  flex: 1;
+  min-height: 0;
+  max-height: 55vh;
+}
+.ph-state {
+  padding: 50rpx 0;
+  text-align: center;
+  font-size: 25rpx;
+  color: #94a3b8;
+}
+.ph-item {
+  background: #f8fafc;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 14rpx;
+  padding: 18rpx 20rpx;
+  margin-bottom: 14rpx;
+}
+.ph-item.is-abnormal {
+  background: #fff9f9;
+  border-color: #fecdd3;
+  border-left: 6rpx solid #ff4d4f;
+}
+.ph-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.ph-time-nurse {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex: 1;
+  min-width: 0;
+}
+.ph-time {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #1e293b;
+}
+.ph-nurse {
+  font-size: 23rpx;
+  color: #64748b;
+}
+.ph-status {
+  font-size: 21rpx;
+  font-weight: 600;
+  padding: 4rpx 14rpx;
+  border-radius: 20rpx;
+  flex-shrink: 0;
+}
+.ph-status.normal {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1rpx solid #bbf7d0;
+}
+.ph-status.abnormal {
+  background: #fef2f2;
+  color: #cf1322;
+  border: 1rpx solid #fecaca;
+}
+.ph-abnormal-box {
+  margin-top: 10rpx;
+  padding: 8rpx 14rpx;
+  background: #fff1f0;
+  border-radius: 8rpx;
+  font-size: 23rpx;
+  color: #cf1322;
+}
+.ph-abnormal-label {
+  font-weight: 600;
+}
+.ph-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 10rpx;
+}
+.ph-chip {
+  font-size: 22rpx;
+  color: #1677ff;
+  background: #eff6ff;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+}
+.ph-remark {
+  margin-top: 8rpx;
+  font-size: 23rpx;
+  color: #475569;
+  line-height: 1.45;
+}
 .patrol-btn {
   background: #eff6ff;
-  color: #1d4ed8;
+  color: #1677ff;
   border: 1rpx solid #bfdbfe;
-  margin-right: 16rpx;
 }
 .patrol-chip-wrap {
   display: flex;

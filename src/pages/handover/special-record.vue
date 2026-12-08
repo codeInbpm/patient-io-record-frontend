@@ -1,5 +1,8 @@
 <template>
   <view class="special-record-container">
+    <!-- 自定义导航栏：标题在 iOS/Android 均完整显示 -->
+    <CustomNavBar title="每日交接班特殊记录" />
+
     <!-- 顶部状态与日期卡片 -->
     <view class="top-meta-card">
       <view class="date-ward-row">
@@ -278,10 +281,24 @@
         </view>
 
         <!-- 血压 (000-999) -->
-        <view v-if="pickerType === 'bp'" class="input-row">
-          <input class="val-input" v-model="bpHigh" placeholder="收缩压 000-999" maxlength="3" style="width: 220rpx;" />
-          <text style="margin: 0 10rpx;">/</text>
-          <input class="val-input" v-model="bpLow" placeholder="舒张压 000-999" maxlength="3" style="width: 220rpx;" />
+        <view v-if="pickerType === 'bp'" class="input-row bp-input-row">
+          <input
+            type="number"
+            class="val-input bp-input"
+            v-model="bpHigh"
+            placeholder="收缩压 000-999"
+            placeholder-class="bp-ph"
+            maxlength="3"
+          />
+          <text class="bp-sep">/</text>
+          <input
+            type="number"
+            class="val-input bp-input"
+            v-model="bpLow"
+            placeholder="舒张压 000-999"
+            placeholder-class="bp-ph"
+            maxlength="3"
+          />
         </view>
 
         <!-- 血糖 -->
@@ -316,9 +333,76 @@
         </view>
 
         <!-- 泻药 -->
-        <view v-if="pickerType === 'laxative'" class="input-row-col">
-          <input class="val-input" v-model="laxativeTime" placeholder="服药时间 (如 14:00)" />
-          <input class="val-input" v-model="laxativeName" placeholder="药名 (如 复方聚乙二醇)" style="margin-top: 14rpx;" />
+        <view v-if="pickerType === 'laxative'" class="lax-box">
+          <!-- 1. 原生时间选择组件 + 快捷时间 -->
+          <view class="lax-time-row">
+            <picker
+              mode="time"
+              :value="laxativeTime || currentTimeHHMM()"
+              @change="onLaxativeTimeChange"
+            >
+              <view class="lax-time-picker">
+                <text class="lax-time-label">服药时间</text>
+                <text class="lax-time-val">{{ laxativeTime || '选择时间' }} ▾</text>
+              </view>
+            </picker>
+            <view class="lax-quick-times">
+              <text class="lax-q-chip" @tap="setLaxativeTimeNow">此刻</text>
+              <text
+                v-for="t in ['08:00', '14:00', '20:00']"
+                :key="t"
+                :class="['lax-q-chip', laxativeTime === t ? 'active' : '']"
+                @tap="laxativeTime = t"
+              >{{ t }}</text>
+            </view>
+          </view>
+
+          <!-- 2. 药名：关联药品字典 + 支持手动输入/入库 -->
+          <view class="lax-drug-wrap">
+            <view class="lax-drug-input-box">
+              <input
+                class="lax-drug-input"
+                v-model="laxativeName"
+                placeholder="搜药名/拼音首字母，或直接手动输入"
+                placeholder-class="bp-ph"
+                @input="onLaxativeDrugInput"
+                @focus="onLaxativeDrugFocus"
+              />
+              <text class="lax-clear" v-if="laxativeName" @tap="clearLaxativeDrug">✕</text>
+            </view>
+
+            <view class="lax-suggest-panel" v-if="laxativePanelVisible">
+              <scroll-view scroll-y class="lax-suggest-scroll">
+                <view
+                  v-for="(d, idx) in laxativeDrugResults"
+                  :key="d.id || idx"
+                  class="lax-suggest-item"
+                  @tap="selectLaxativeDrug(d)"
+                >
+                  <view class="lax-s-main">
+                    <text class="lax-s-name">{{ d.genericName }}</text>
+                    <text class="lax-s-spec" v-if="d.spec">{{ d.spec }}</text>
+                  </view>
+                  <text class="lax-s-tag" v-if="d.highAlert === 1">高警示</text>
+                </view>
+
+                <view class="lax-suggest-empty" v-if="!laxativeDrugResults.length && !laxativeDrugLoading">
+                  <text>字典暂无「{{ laxativeName.trim() }}」，可直接手输使用</text>
+                </view>
+                <view class="lax-suggest-loading" v-if="laxativeDrugLoading">
+                  <text>搜索药品字典中…</text>
+                </view>
+              </scroll-view>
+
+              <view
+                class="lax-add-dict-btn"
+                v-if="laxativeName.trim() && !exactLaxativeMatch"
+                @tap="addLaxativeDrugToDict"
+              >
+                {{ laxativeAdding ? '正在入库…' : `＋ 将「${laxativeName.trim()}」加入药品库并选用` }}
+              </view>
+            </view>
+          </view>
         </view>
 
         <view class="picker-actions">
@@ -465,8 +549,10 @@ import {
 } from '../../api/handover'
 import { getPatientsApi } from '../../api/patient'
 import { getNurseOptionsApi } from '../../api/nurse'
+import { searchDrugsApi, saveDrugApi } from '../../api/dict'
 import { useUserStore } from '../../stores/user'
 import DrugPicker from '../../components/DrugPicker.vue'
+import CustomNavBar from '../../components/CustomNavBar.vue'
 
 const instance = getCurrentInstance()
 const userStore = useUserStore()
@@ -588,6 +674,91 @@ const sugarAbnormalTip = computed(() => {
 const urineVal = ref('')
 const laxativeTime = ref('')
 const laxativeName = ref('')
+const laxativeDrugResults = ref([])
+const laxativePanelVisible = ref(false)
+const laxativeDrugLoading = ref(false)
+const laxativeAdding = ref(false)
+let laxativeSearchTimer = null
+
+const currentTimeHHMM = () => {
+  const now = new Date()
+  const hh = String(now.getHours()).padStart(2, '0')
+  const mm = String(now.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
+}
+
+const exactLaxativeMatch = computed(() => {
+  const kw = laxativeName.value.trim().toLowerCase()
+  if (!kw) return false
+  return laxativeDrugResults.value.some(d => (d.genericName || '').toLowerCase() === kw)
+})
+
+const onLaxativeTimeChange = (e) => {
+  if (e?.detail?.value) {
+    laxativeTime.value = e.detail.value
+  }
+}
+
+const setLaxativeTimeNow = () => {
+  laxativeTime.value = currentTimeHHMM()
+}
+
+const fetchLaxativeDrugs = async (kw) => {
+  laxativeDrugLoading.value = true
+  try {
+    const res = await searchDrugsApi(kw || '', { limit: 8 })
+    laxativeDrugResults.value = Array.isArray(res) ? res : (res?.list || [])
+  } catch (e) {
+    laxativeDrugResults.value = []
+  } finally {
+    laxativeDrugLoading.value = false
+  }
+}
+
+const onLaxativeDrugFocus = () => {
+  laxativePanelVisible.value = true
+  fetchLaxativeDrugs(laxativeName.value.trim())
+}
+
+const onLaxativeDrugInput = () => {
+  laxativePanelVisible.value = true
+  if (laxativeSearchTimer) clearTimeout(laxativeSearchTimer)
+  laxativeSearchTimer = setTimeout(() => {
+    fetchLaxativeDrugs(laxativeName.value.trim())
+  }, 220)
+}
+
+const clearLaxativeDrug = () => {
+  laxativeName.value = ''
+  laxativePanelVisible.value = true
+  fetchLaxativeDrugs('')
+}
+
+const selectLaxativeDrug = (d) => {
+  laxativeName.value = d.genericName || ''
+  laxativePanelVisible.value = false
+}
+
+const addLaxativeDrugToDict = async () => {
+  const name = laxativeName.value.trim()
+  if (!name || laxativeAdding.value) return
+  laxativeAdding.value = true
+  try {
+    await saveDrugApi({
+      genericName: name,
+      spec: '',
+      aliasNames: '',
+      tradeName: '',
+      isHighAlert: 0
+    })
+    uni.showToast({ title: '已加入药品库', icon: 'none' })
+    laxativePanelVisible.value = false
+  } catch (e) {
+    // 失败时仍保留手输药名可用
+  } finally {
+    laxativeAdding.value = false
+  }
+}
 const maintFluidTime = ref('')
 const maintFluidDrug = ref('')
 const maintManualDose = ref('')
@@ -847,7 +1018,11 @@ const openQuickPicker = (type, pipeKey = '', pipeName = '') => {
     currentPipeKey.value = ''
     if (type === 'leave') currentPickerTitle.value = '请假病患登记'
     else if (type === 'temp') currentPickerTitle.value = '异常体温登记'
-    else if (type === 'laxative') currentPickerTitle.value = '泻药服用登记'
+    else if (type === 'laxative') {
+      currentPickerTitle.value = '泻药服用登记'
+      if (!laxativeTime.value) laxativeTime.value = currentTimeHHMM()
+      laxativePanelVisible.value = false
+    }
     else if (type === 'bp') currentPickerTitle.value = '异常血压登记'
     else if (type === 'sugar') currentPickerTitle.value = '血糖登记'
     else if (type === 'urine') currentPickerTitle.value = '尿量关注登记'
@@ -978,12 +1153,13 @@ const confirmQuickAdd = (closeAfter = true) => {
     urineVal.value = ''
   } else if (pickerType.value === 'laxative') {
     if (!laxativeTime.value.trim() || !laxativeName.value.trim()) {
-      uni.showToast({ title: '请填写服药时间与药名', icon: 'none' })
+      uni.showToast({ title: '请选择服药时间并填写药名', icon: 'none' })
       return
     }
     laxativeList.value.push({ ...base, time: laxativeTime.value.trim(), name: laxativeName.value.trim() })
-    laxativeTime.value = ''
+    laxativeTime.value = currentTimeHHMM()
     laxativeName.value = ''
+    laxativePanelVisible.value = false
   }
 
   if (closeAfter) {
@@ -1779,6 +1955,200 @@ const handleSign = async () => {
   border-radius: 8rpx;
   padding: 0 16rpx;
   font-size: 28rpx;
+  box-sizing: border-box;
+}
+
+.bp-input-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.bp-input {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  padding: 0 12rpx;
+}
+
+.bp-ph {
+  font-size: 24rpx;
+  color: #94a3b8;
+}
+
+.bp-sep {
+  margin: 0 12rpx;
+  font-size: 28rpx;
+  color: #64748b;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* 泻药登记：时间选择 + 字典联想 */
+.lax-box {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.lax-time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.lax-time-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 12rpx;
+  height: 68rpx;
+  padding: 0 20rpx;
+  background: #f0f7ff;
+  border: 1rpx solid #bfdbfe;
+  border-radius: 12rpx;
+}
+
+.lax-time-label {
+  font-size: 24rpx;
+  color: #64748b;
+}
+
+.lax-time-val {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #1677ff;
+}
+
+.lax-quick-times {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.lax-q-chip {
+  padding: 8rpx 14rpx;
+  font-size: 22rpx;
+  color: #475569;
+  background: #f1f5f9;
+  border-radius: 20rpx;
+}
+
+.lax-q-chip.active {
+  background: #1677ff;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.lax-drug-wrap {
+  position: relative;
+}
+
+.lax-drug-input-box {
+  display: flex;
+  align-items: center;
+  background: #f5f7fa;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 12rpx;
+  height: 76rpx;
+  padding: 0 18rpx;
+  box-sizing: border-box;
+}
+
+.lax-drug-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 27rpx;
+  color: #1e293b;
+}
+
+.lax-clear {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  background: #cbd5e1;
+  color: #ffffff;
+  font-size: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 10rpx;
+}
+
+.lax-suggest-panel {
+  margin-top: 10rpx;
+  background: #ffffff;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 14rpx;
+  overflow: hidden;
+  box-shadow: 0 6rpx 18rpx rgba(15, 23, 42, 0.08);
+}
+
+.lax-suggest-scroll {
+  max-height: 220rpx;
+}
+
+.lax-suggest-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 16rpx 20rpx;
+  border-bottom: 1rpx solid #f1f5f9;
+}
+
+.lax-suggest-item:last-child {
+  border-bottom: none;
+}
+
+.lax-s-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.lax-s-name {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.lax-s-spec {
+  font-size: 22rpx;
+  color: #64748b;
+}
+
+.lax-s-tag {
+  font-size: 20rpx;
+  color: #cf1322;
+  background: #fff1f0;
+  border: 1rpx solid #ffa39e;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  flex-shrink: 0;
+}
+
+.lax-suggest-empty,
+.lax-suggest-loading {
+  padding: 20rpx;
+  text-align: center;
+  font-size: 23rpx;
+  color: #94a3b8;
+}
+
+.lax-add-dict-btn {
+  padding: 16rpx 20rpx;
+  background: #eff6ff;
+  border-top: 1rpx solid #dbeafe;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #1677ff;
+  text-align: center;
 }
 
 .quick-chips {

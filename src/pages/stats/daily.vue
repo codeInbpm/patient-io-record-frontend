@@ -232,7 +232,7 @@
         <view class="card-top-title">
           <view class="t-title-row">
             <text class="t-main">出入平衡看板</text>
-            <text class="t-badge">{{ queryResult.patientCount }} 位病患 · {{ queryResult.recordCount }} 笔流水</text>
+            <text class="t-badge">{{ filteredPatientSummaries.length }} 位病患 · {{ queryResult.recordCount }} 笔流水</text>
           </view>
           <text class="t-sub-date">统计周期：{{ startDate }} 至 {{ endDate }}</text>
         </view>
@@ -308,15 +308,15 @@
               <text :class="['si-status', statusClass(p)]">{{ statusText(p) }}</text>
             </view>
             <view class="si-nums">
-              <view class="si-num">
+              <view class="si-num si-in">
                 <text class="si-label">入</text>
                 <text class="si-val in">{{ p.totalIntake }}</text>
               </view>
-              <view class="si-num">
+              <view class="si-num si-out">
                 <text class="si-label">出</text>
                 <text class="si-val out">{{ p.totalOutput }}</text>
               </view>
-              <view class="si-num">
+              <view :class="['si-num', p.netBalance >= 0 ? 'si-pos' : 'si-neg']">
                 <text class="si-label">净</text>
                 <text :class="['si-val', p.netBalance >= 0 ? 'pos' : 'neg']">
                   {{ p.netBalance > 0 ? '+' : '' }}{{ p.netBalance }}
@@ -491,26 +491,27 @@
             class="modal-search-input" 
             v-model="modalPatientSearch" 
             placeholder="输入床号、姓名或住院号模糊搜索..." 
+            @input="modalPatientPage = 1"
           />
-          <text v-if="modalPatientSearch" class="search-clear-btn" @tap="modalPatientSearch = ''">✕</text>
+          <text v-if="modalPatientSearch" class="search-clear-btn" @tap="clearModalPatientSearch">✕</text>
         </view>
 
         <!-- 快捷操作栏 -->
         <view class="modal-tools">
-          <button class="tool-btn" size="mini" @tap="selectAllFilteredPatients">
+          <button class="tool-btn" @tap="selectAllFilteredPatients">
             {{ modalPatientSearch ? `全选搜索(${modalFilteredPatients.length})` : `全选全部(${patientCandidates.length})` }}
           </button>
-          <button class="tool-btn" size="mini" @tap="clearFilteredPatients">
+          <button class="tool-btn" @tap="clearFilteredPatients">
             {{ modalPatientSearch ? '清空搜索勾选' : '清空勾选' }}
           </button>
-          <button class="tool-btn" size="mini" @tap="selectMyPatients">我负责的</button>
+          <button class="tool-btn" @tap="selectMyPatients">我负责的</button>
         </view>
 
-        <!-- 病患勾选列表 -->
+        <!-- 病患勾选列表（分页展示） -->
         <scroll-view class="modal-scroll" scroll-y>
           <view 
             class="patient-check-item" 
-            v-for="p in modalFilteredPatients" 
+            v-for="p in modalPagedPatients" 
             :key="p.id"
             @tap="togglePatientCheck(p.id)"
           >
@@ -536,9 +537,28 @@
           </view>
         </scroll-view>
 
+        <!-- 弹窗分页栏 -->
+        <view class="modal-pager-bar" v-if="modalFilteredPatients.length > 0">
+          <view class="modal-size-picker" @tap="chooseModalPatientPageSize">
+            <text class="modal-size-num">{{ modalPatientPageSize }}</text>
+            <text class="modal-size-unit">条/页 ▾</text>
+          </view>
+          <text class="modal-pager-info">第 <text class="modal-pager-cur">{{ modalPatientPage }}</text>/{{ modalTotalPages }} 页</text>
+          <view class="modal-pager-actions">
+            <view
+              :class="['modal-pager-btn', modalPatientPage <= 1 ? 'disabled' : '']"
+              @tap="goModalPatientPage(modalPatientPage - 1)"
+            >上一页</view>
+            <view
+              :class="['modal-pager-btn', modalPatientPage >= modalTotalPages ? 'disabled' : '']"
+              @tap="goModalPatientPage(modalPatientPage + 1)"
+            >下一页</view>
+          </view>
+        </view>
+
         <view class="modal-footer">
           <text class="selected-count">已勾选 {{ tempSelectedPatientIds.length }} 位病患</text>
-          <button class="confirm-btn" type="primary" size="mini" @tap="confirmPatientSelection">确定选择</button>
+          <button class="confirm-btn" type="primary" @tap="confirmPatientSelection">确定选择</button>
         </view>
       </view>
     </view>
@@ -569,6 +589,7 @@ const filterCategory = ref('ALL') // ALL, INTAKE, OUTPUT
 const filterRecorderRole = ref('ALL') // ALL, NURSE, PATIENT
 const filterAlertStatus = ref('ALL') // ALL, ABNORMAL, URINE, BALANCE
 const keyword = ref('')
+const appliedKeyword = ref('')
 const showFilterMore = ref(false)
 
 // 病患选择状态
@@ -599,6 +620,9 @@ const recordCurrentPage = ref(1)
 
 // 弹窗病患模糊搜索
 const modalPatientSearch = ref('')
+const modalPatientPage = ref(1)
+const modalPatientPageSize = ref(10)
+const MODAL_PATIENT_SIZE_OPTIONS = [10, 20, 50]
 
 const selectedPatientsDisplayText = computed(() => {
   if (selectedPatientIds.value.length === 0) {
@@ -634,6 +658,20 @@ const filteredPatientSummaries = computed(() => {
     list = list.filter(p => p.isUrineAlert)
   } else if (filterAlertStatus.value === 'BALANCE') {
     list = list.filter(p => p.isBalanceAlert)
+  }
+
+  if (appliedKeyword.value) {
+    const topKw = appliedKeyword.value.toLowerCase()
+    const matchedRecordPatientIds = new Set(
+      (queryResult.value.records || []).map(r => r.patientId).filter(Boolean)
+    )
+    list = list.filter(p =>
+      (p.patientName && p.patientName.toLowerCase().includes(topKw)) ||
+      (p.bedNo && p.bedNo.toLowerCase().includes(topKw)) ||
+      (p.hospitalNo && p.hospitalNo.toLowerCase().includes(topKw)) ||
+      (p.assignedNurseName && p.assignedNurseName.toLowerCase().includes(topKw)) ||
+      matchedRecordPatientIds.has(p.patientId)
+    )
   }
 
   if (summaryPatientKeyword.value.trim()) {
@@ -713,6 +751,15 @@ const modalFilteredPatients = computed(() => {
     (p.bedNo && p.bedNo.toLowerCase().includes(kw)) ||
     (p.hospitalNo && p.hospitalNo.toLowerCase().includes(kw))
   )
+})
+
+const modalTotalPages = computed(() => {
+  return Math.ceil(modalFilteredPatients.value.length / modalPatientPageSize.value) || 1
+})
+
+const modalPagedPatients = computed(() => {
+  const start = (modalPatientPage.value - 1) * modalPatientPageSize.value
+  return modalFilteredPatients.value.slice(start, start + modalPatientPageSize.value)
 })
 
 function goToLogin() {
@@ -822,10 +869,33 @@ function changeRecordPage(delta) {
 
 function openPatientModal() {
   modalPatientSearch.value = ''
+  modalPatientPage.value = 1
   tempSelectedPatientIds.value = selectedPatientIds.value.length > 0 
     ? [...selectedPatientIds.value] 
     : patientCandidates.value.map(p => p.id)
   showPatientModal.value = true
+}
+
+function clearModalPatientSearch() {
+  modalPatientSearch.value = ''
+  modalPatientPage.value = 1
+}
+
+function goModalPatientPage(p) {
+  if (p < 1 || p > modalTotalPages.value || p === modalPatientPage.value) return
+  modalPatientPage.value = p
+}
+
+function chooseModalPatientPageSize() {
+  uni.showActionSheet({
+    itemList: MODAL_PATIENT_SIZE_OPTIONS.map(n => `${n} 条/页`),
+    success: (res) => {
+      const next = MODAL_PATIENT_SIZE_OPTIONS[res.tapIndex]
+      if (!next || next === modalPatientPageSize.value) return
+      modalPatientPageSize.value = next
+      modalPatientPage.value = 1
+    }
+  })
 }
 
 function togglePatientCheck(id) {
@@ -902,6 +972,7 @@ async function handleSearch() {
 
   loading.value = true
   queryError.value = false
+  appliedKeyword.value = keyword.value.trim()
   try {
     const params = {
       startDate: startDate.value,
@@ -938,6 +1009,7 @@ function handleReset() {
   filterRecorderRole.value = 'ALL'
   filterAlertStatus.value = 'ALL'
   keyword.value = ''
+  appliedKeyword.value = ''
   summaryPatientKeyword.value = ''
   recordFilterKeyword.value = ''
   modalPatientSearch.value = ''
@@ -1605,8 +1677,29 @@ onShow(() => {
   display: flex;
   align-items: baseline;
   background: #ffffff;
-  border-radius: 10rpx;
-  padding: 10rpx 14rpx;
+  border-radius: 12rpx;
+  padding: 12rpx 16rpx;
+  box-sizing: border-box;
+}
+
+.si-num.si-in {
+  background: #f4fbf0;
+  border: 1rpx solid #dff3d3;
+}
+
+.si-num.si-out {
+  background: #fff9ef;
+  border: 1rpx solid #ffeacc;
+}
+
+.si-num.si-pos {
+  background: #f0f7ff;
+  border: 1rpx solid #d8e9ff;
+}
+
+.si-num.si-neg {
+  background: #fff3f8;
+  border: 1rpx solid #ffd9e8;
 }
 
 .si-label {
@@ -2012,15 +2105,16 @@ onShow(() => {
   background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: flex-end;
-  z-index: 999;
+  z-index: 1100;
 }
 
 .modal-box {
   background: #ffffff;
   width: 100%;
   border-radius: 24rpx 24rpx 0 0;
-  padding: 24rpx;
-  max-height: 80vh;
+  padding: 24rpx 24rpx calc(24rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  max-height: 82vh;
   display: flex;
   flex-direction: column;
 }
@@ -2081,17 +2175,31 @@ onShow(() => {
 }
 
 .tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 52rpx;
+  line-height: 1;
+  padding: 0 20rpx;
   font-size: 22rpx;
+  font-weight: 500;
   color: #1677ff;
   background: #e6f4ff;
   border: 1px solid #adc6ff;
-  border-radius: 20rpx;
+  border-radius: 26rpx;
   margin: 0;
+  box-sizing: border-box;
+}
+
+.tool-btn::after {
+  border: none;
 }
 
 .modal-scroll {
-  max-height: 50vh;
-  margin: 10rpx 0;
+  flex: 1;
+  min-height: 0;
+  max-height: 44vh;
+  margin: 8rpx 0;
 }
 
 .patient-check-item {
@@ -2163,24 +2271,113 @@ onShow(() => {
   color: #d97706;
 }
 
+.modal-pager-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  padding: 12rpx 0;
+  border-top: 1rpx solid #f1f5f9;
+  flex-shrink: 0;
+}
+
+.modal-size-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  height: 46rpx;
+  padding: 0 14rpx;
+  border-radius: 23rpx;
+  background: #f1f5f9;
+  font-size: 21rpx;
+  color: #475569;
+  flex-shrink: 0;
+}
+
+.modal-size-num {
+  font-weight: 700;
+  color: #1677ff;
+}
+
+.modal-size-unit {
+  font-weight: 500;
+}
+
+.modal-pager-info {
+  font-size: 22rpx;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.modal-pager-cur {
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.modal-pager-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.modal-pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48rpx;
+  line-height: 1;
+  padding: 0 18rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #1677ff;
+  background: #eff6ff;
+  border: 1rpx solid #bfdbfe;
+  border-radius: 24rpx;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.modal-pager-btn.disabled {
+  color: #cbd5e1;
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
 .modal-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding-top: 16rpx;
   border-top: 1px solid #f0f0f0;
+  flex-shrink: 0;
 }
 
 .selected-count {
-  font-size: 24rpx;
-  color: #6b7280;
+  font-size: 25rpx;
+  font-weight: 500;
+  color: #475569;
 }
 
 .confirm-btn {
-  background: #1677ff;
-  border-radius: 30rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 68rpx;
+  line-height: 1;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #ffffff;
+  background: linear-gradient(135deg, #2b85ff, #1677ff);
+  border-radius: 34rpx;
   padding: 0 40rpx;
   margin: 0;
+  box-shadow: 0 4rpx 12rpx rgba(22, 119, 255, 0.24);
+}
+
+.confirm-btn::after {
+  border: none;
 }
 
 /* 临床智能预警高亮样式 (红底 / 黄底) */

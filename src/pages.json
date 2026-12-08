@@ -40,6 +40,7 @@
       "path": "pages/patient/detail",
       "style": {
         "navigationBarTitleText": "病人出入量详情",
+        "navigationStyle": "custom",
         "enablePullDownRefresh": true
       }
     },
@@ -103,6 +104,7 @@
       "path": "pages/handover/bed-sheet",
       "style": {
         "navigationBarTitleText": "电子活页交班本",
+        "navigationStyle": "custom",
         "enablePullDownRefresh": true,
         "backgroundColor": "#f4f6fa"
       }
@@ -111,6 +113,7 @@
       "path": "pages/handover/special-record",
       "style": {
         "navigationBarTitleText": "每日交接班特殊记录",
+        "navigationStyle": "custom",
         "enablePullDownRefresh": true,
         "backgroundColor": "#f5f7fa"
       }
@@ -119,6 +122,7 @@
       "path": "pages/handover/history",
       "style": {
         "navigationBarTitleText": "特殊交接班历史清册",
+        "navigationStyle": "custom",
         "enablePullDownRefresh": true,
         "backgroundColor": "#f4f6fa"
       }
@@ -127,6 +131,7 @@
       "path": "pages/handover/receive",
       "style": {
         "navigationBarTitleText": "接班确认与签名",
+        "navigationStyle": "custom",
         "enablePullDownRefresh": true,
         "backgroundColor": "#f4f6fa"
       }

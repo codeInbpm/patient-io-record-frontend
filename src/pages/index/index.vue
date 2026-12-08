@@ -860,11 +860,27 @@
           <text class="pad-notice-text">💡 勾选床位接班即可开始记录出入量，最后交班打勾者为该床位责任护士。</text>
         </view>
 
-        <!-- 床位列表 -->
+        <!-- 搜索栏：支持按床号 / 姓名 / 在管护士快速查找 -->
+        <view class="pad-search-bar">
+          <view class="pad-search-box">
+            <text class="pad-search-icon">🔍</text>
+            <input
+              class="pad-search-input"
+              v-model="dutyBedKeyword"
+              placeholder="搜索床号 / 患者姓名 / 在管护士"
+              placeholder-class="pad-search-ph"
+              @input="onDutyBedSearchInput"
+            />
+            <view class="pad-search-clear" v-if="dutyBedKeyword" @tap="clearDutyBedSearch">✕</view>
+          </view>
+          <text class="pad-search-count">共 {{ filteredDutyBedList.length }} 床</text>
+        </view>
+
+        <!-- 床位列表（分页展示） -->
         <scroll-view scroll-y class="pad-bed-scroll">
           <view class="pad-bed-list-inner">
             <view 
-              v-for="b in dutyBedList" 
+              v-for="b in pagedDutyBedList" 
               :key="b.bedId"
               :class="['pad-bed-item', selectedDutyBedIds.includes(b.bedId) ? 'pad-item-checked' : '']"
               @tap="toggleDutyBed(b.bedId)"
@@ -887,11 +903,30 @@
               </view>
             </view>
 
-            <view class="pad-empty-box" v-if="dutyBedList.length === 0">
-              <text>当前病区暂无床位</text>
+            <view class="pad-empty-box" v-if="filteredDutyBedList.length === 0">
+              <text>{{ dutyBedKeyword ? '未找到匹配的床位或患者' : '当前病区暂无床位' }}</text>
             </view>
           </view>
         </scroll-view>
+
+        <!-- 分页栏 -->
+        <view class="pad-pager-bar" v-if="filteredDutyBedList.length > 0">
+          <view class="pad-size-picker" hover-class="pad-size-hover" @tap="chooseDutyBedPageSize">
+            <text class="pad-size-num">{{ dutyBedPageSize }}</text>
+            <text class="pad-size-unit">条/页 ▾</text>
+          </view>
+          <text class="pad-pager-info">第 <text class="pad-pager-cur">{{ dutyBedPage }}</text>/{{ dutyBedTotalPages }} 页</text>
+          <view class="pad-pager-actions">
+            <view
+              :class="['pad-pager-btn', dutyBedPage <= 1 ? 'disabled' : '']"
+              @tap="goDutyBedPage(dutyBedPage - 1)"
+            >上一页</view>
+            <view
+              :class="['pad-pager-btn', dutyBedPage >= dutyBedTotalPages ? 'disabled' : '']"
+              @tap="goDutyBedPage(dutyBedPage + 1)"
+            >下一页</view>
+          </view>
+        </view>
 
         <!-- 底部控制栏 -->
         <view class="pad-modal-footer">
@@ -1313,7 +1348,7 @@ const filteredAbnormalCount = computed(() => {
 const displayPatientList = computed(() => filteredPatients.value)
 
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredPatients.value.length / pageSize.value)))
-const showPager = computed(() => filteredPatients.value.length > pageSize.value)
+const showPager = computed(() => filteredPatients.value.length > 0)
 // 面板展开时先把轨道收起来，否则会压住面板右侧的条件芯片
 const pagerVisible = computed(() => showPager.value && !filterPanelOpen.value)
 const pagedPatients = computed(() => {
@@ -1713,10 +1748,33 @@ const showDutyBedModal = ref(false)
 const dutyBedList = ref([])
 const selectedDutyBedIds = ref([])
 const isDutyBedSaving = ref(false)
+const dutyBedKeyword = ref('')
+const dutyBedPage = ref(1)
+const dutyBedPageSize = ref(10)
+const DUTY_BED_SIZE_OPTIONS = [10, 20, 50]
+
+const filteredDutyBedList = computed(() => {
+  const kw = dutyBedKeyword.value.trim().toLowerCase()
+  if (!kw) return dutyBedList.value
+  return dutyBedList.value.filter(b =>
+    (b.bedNo && b.bedNo.toLowerCase().includes(kw)) ||
+    (b.patientName && b.patientName.toLowerCase().includes(kw)) ||
+    (b.currentNurseName && b.currentNurseName.toLowerCase().includes(kw))
+  )
+})
+
+const dutyBedTotalPages = computed(() => {
+  return Math.ceil(filteredDutyBedList.value.length / dutyBedPageSize.value) || 1
+})
+
+const pagedDutyBedList = computed(() => {
+  const start = (dutyBedPage.value - 1) * dutyBedPageSize.value
+  return filteredDutyBedList.value.slice(start, start + dutyBedPageSize.value)
+})
 
 const isAllDutyBedsSelected = computed(() => {
-  if (dutyBedList.value.length === 0) return false
-  return dutyBedList.value.every(b => selectedDutyBedIds.value.includes(b.bedId))
+  if (filteredDutyBedList.value.length === 0) return false
+  return filteredDutyBedList.value.every(b => selectedDutyBedIds.value.includes(b.bedId))
 })
 
 // 弹窗状态
@@ -2075,6 +2133,8 @@ async function openDutyBedModal() {
   try {
     const res = await getMyAssignmentsApi(currentWard.value.id)
     dutyBedList.value = res?.beds || []
+    dutyBedKeyword.value = ''
+    dutyBedPage.value = 1
     selectedDutyBedIds.value = (res?.beds || [])
       .filter(b => b.isAssignedToThisNurse)
       .map(b => b.bedId)
@@ -2097,12 +2157,40 @@ function toggleDutyBed(bedId) {
   }
 }
 
-// 全选/清空床位
+function onDutyBedSearchInput() {
+  dutyBedPage.value = 1
+}
+
+function clearDutyBedSearch() {
+  dutyBedKeyword.value = ''
+  dutyBedPage.value = 1
+}
+
+function goDutyBedPage(p) {
+  if (p < 1 || p > dutyBedTotalPages.value || p === dutyBedPage.value) return
+  dutyBedPage.value = p
+}
+
+function chooseDutyBedPageSize() {
+  uni.showActionSheet({
+    itemList: DUTY_BED_SIZE_OPTIONS.map(n => `${n} 条/页`),
+    success: (res) => {
+      const next = DUTY_BED_SIZE_OPTIONS[res.tapIndex]
+      if (!next || next === dutyBedPageSize.value) return
+      dutyBedPageSize.value = next
+      dutyBedPage.value = 1
+    }
+  })
+}
+
+// 全选/清空床位（按当前筛选范围）
 function toggleSelectAllDutyBeds() {
+  const targetIds = filteredDutyBedList.value.map(b => b.bedId)
   if (isAllDutyBedsSelected.value) {
-    selectedDutyBedIds.value = []
+    selectedDutyBedIds.value = selectedDutyBedIds.value.filter(id => !targetIds.includes(id))
   } else {
-    selectedDutyBedIds.value = dutyBedList.value.map(b => b.bedId)
+    const merged = new Set([...selectedDutyBedIds.value, ...targetIds])
+    selectedDutyBedIds.value = Array.from(merged)
   }
 }
 
@@ -3068,7 +3156,7 @@ onPullDownRefresh(async () => {
 }
 
 /* ===== 右侧悬浮分页轨道 ===== */
-/* 常态幽灵态：拆掉白底/描边/投影，只留内容浮在页面上，不压住病历文字 */
+/* 常态保持清晰的白色胶囊卡片样式，避免上下滑动时突然变透明 */
 .page-rail {
   position: fixed;
   right: 8rpx;
@@ -3079,57 +3167,56 @@ onPullDownRefresh(async () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  background: rgba(255, 255, 255, 0);
-  border: 1rpx solid rgba(230, 236, 245, 0);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1rpx solid #e6ecf5;
   border-radius: 42rpx;
-  box-shadow: 0 8rpx 28rpx rgba(15, 23, 42, 0);
-  opacity: 0.6;
+  box-shadow: 0 8rpx 28rpx rgba(15, 23, 42, 0.14);
+  opacity: 1;
   z-index: 90;
-  transition: opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease,
-    box-shadow 0.2s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* 唤醒态：手指按下（小程序）/ 指针悬停（H5），恢复现在的白底卡片观感 */
+/* 唤醒态：手指按下（小程序）/ 指针悬停（H5），轻微强化投影 */
 .page-rail.rail-awake {
-  background: rgba(255, 255, 255, 0.97);
-  border-color: #e6ecf5;
-  box-shadow: 0 8rpx 28rpx rgba(15, 23, 42, 0.14);
+  background: #ffffff;
+  border-color: #dbe5f3;
+  box-shadow: 0 10rpx 30rpx rgba(15, 23, 42, 0.18);
   opacity: 1;
 }
 
 /* #ifdef H5 */
 .page-rail:hover {
-  background: rgba(255, 255, 255, 0.97);
-  border-color: #e6ecf5;
-  box-shadow: 0 8rpx 28rpx rgba(15, 23, 42, 0.14);
+  background: #ffffff;
+  border-color: #dbe5f3;
+  box-shadow: 0 10rpx 30rpx rgba(15, 23, 42, 0.18);
   opacity: 1;
 }
 /* #endif */
 
-/* 收起态：贴右窄条，仍留 8rpx 缝；幽灵态只留一层淡白，保住「这里能点」的可见度 */
+/* 收起态：贴右窄条，保持清晰白底与「这里能点」的可见度 */
 .page-rail.rail-collapsed {
   right: 6rpx;
   width: 56rpx;
   padding: 14rpx 0;
   border-radius: 28rpx;
-  background: rgba(255, 255, 255, 0.5);
-  border-color: rgba(230, 236, 245, 0.7);
-  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.06);
-  opacity: 0.78;
-}
-
-.page-rail.rail-collapsed.rail-awake {
-  background: rgba(255, 255, 255, 0.97);
+  background: rgba(255, 255, 255, 0.96);
   border-color: #e6ecf5;
   box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.12);
   opacity: 1;
 }
 
+.page-rail.rail-collapsed.rail-awake {
+  background: #ffffff;
+  border-color: #dbe5f3;
+  box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.16);
+  opacity: 1;
+}
+
 /* #ifdef H5 */
 .page-rail.rail-collapsed:hover {
-  background: rgba(255, 255, 255, 0.97);
-  border-color: #e6ecf5;
-  box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.12);
+  background: #ffffff;
+  border-color: #dbe5f3;
+  box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.16);
   opacity: 1;
 }
 /* #endif */
@@ -4182,7 +4269,7 @@ onPullDownRefresh(async () => {
 .pad-notice-bar {
   background: #eff6ff;
   border-bottom: 1rpx solid #dbeafe;
-  padding: 14rpx 24rpx;
+  padding: 12rpx 24rpx;
 }
 
 .pad-notice-text {
@@ -4191,10 +4278,146 @@ onPullDownRefresh(async () => {
   line-height: 1.5;
 }
 
+.pad-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 14rpx 20rpx;
+  background: #ffffff;
+  border-bottom: 1rpx solid #eef2f6;
+}
+
+.pad-search-box {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 64rpx;
+  background: #f4f6f9;
+  border-radius: 32rpx;
+  padding: 0 18rpx;
+}
+
+.pad-search-icon {
+  font-size: 24rpx;
+  opacity: 0.5;
+  margin-right: 8rpx;
+}
+
+.pad-search-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 24rpx;
+  color: #1e293b;
+}
+
+.pad-search-ph {
+  font-size: 23rpx;
+  color: #94a3b8;
+}
+
+.pad-search-clear {
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
+  background: #cbd5e1;
+  color: #ffffff;
+  font-size: 19rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pad-search-count {
+  font-size: 22rpx;
+  color: #64748b;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
 .pad-bed-scroll {
-  max-height: 640rpx;
-  min-height: 300rpx;
+  max-height: 500rpx;
+  min-height: 260rpx;
   background: #f5f7fa;
+}
+
+.pad-pager-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+  padding: 12rpx 20rpx;
+  background: #ffffff;
+  border-top: 1rpx solid #eef2f6;
+}
+
+.pad-size-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  height: 46rpx;
+  padding: 0 14rpx;
+  border-radius: 23rpx;
+  background: #f1f5f9;
+  font-size: 21rpx;
+  color: #475569;
+  flex-shrink: 0;
+}
+
+.pad-size-hover {
+  background: #e2e8f0;
+}
+
+.pad-size-num {
+  font-weight: 700;
+  color: #1677ff;
+}
+
+.pad-size-unit {
+  font-weight: 500;
+}
+
+.pad-pager-info {
+  font-size: 22rpx;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pad-pager-cur {
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.pad-pager-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.pad-pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48rpx;
+  line-height: 1;
+  padding: 0 18rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #1677ff;
+  background: #eff6ff;
+  border: 1rpx solid #bfdbfe;
+  border-radius: 24rpx;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.pad-pager-btn.disabled {
+  color: #cbd5e1;
+  background: #f8fafc;
+  border-color: #e2e8f0;
 }
 
 .pad-bed-list-inner {

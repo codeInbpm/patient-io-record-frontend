@@ -62,6 +62,46 @@
         </text>
       </view>
     </view>
+
+    <!-- 用户与临床服务规范弹窗 -->
+    <view class="protocol-mask" v-if="showProtocolModal" @tap="showProtocolModal = false">
+      <view class="protocol-card" @tap.stop>
+        <view class="protocol-header">
+          <view class="protocol-header-left">
+            <view class="protocol-badge">📋</view>
+            <view>
+              <view class="protocol-title">用户与临床服务规范</view>
+              <view class="protocol-sub">临床出入量记录系统 · 数据安全与隐私说明</view>
+            </view>
+          </view>
+          <view class="protocol-close" @tap="showProtocolModal = false">✕</view>
+        </view>
+
+        <view class="protocol-body">
+          <view class="protocol-item">
+            <text class="protocol-num">1</text>
+            <text class="protocol-item-desc">本系统严格遵循临床出入量记录规范与医疗数据安全要求。</text>
+          </view>
+          <view class="protocol-item">
+            <text class="protocol-num">2</text>
+            <text class="protocol-item-desc">医护人员需使用医院分配的医护工号进行身份核验与绑定。</text>
+          </view>
+          <view class="protocol-item">
+            <text class="protocol-num">3</text>
+            <text class="protocol-item-desc">住院患者凭真实姓名、病区、床位号及住院号进行精确匹配绑定。</text>
+          </view>
+          <view class="protocol-item">
+            <text class="protocol-num">4</text>
+            <text class="protocol-item-desc">授权微信仅用于系统安全会话凭证同步与身份识别。</text>
+          </view>
+        </view>
+
+        <view class="protocol-footer">
+          <button class="protocol-btn protocol-btn-cancel" @tap="showProtocolModal = false">关闭</button>
+          <button class="protocol-btn protocol-btn-agree" @tap="agreeAndCloseProtocol">我已阅读并同意</button>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -74,6 +114,7 @@ const userStore = useUserStore()
 const loading = ref(false)
 // 合规要求：协议需由用户主动勾选确认
 const isAgreed = ref(false)
+const showProtocolModal = ref(false)
 
 function toggleAgreement() {
   isAgreed.value = !isAgreed.value
@@ -136,11 +177,12 @@ function goBackHome() {
 }
 
 function showProtocol() {
-  uni.showModal({
-    title: '用户与临床服务规范',
-    content: '1. 本系统严格遵循临床出入量记录规范与医疗数据安全要求。\n2. 医护人员需使用医院分配的医护工号进行身份核验与绑定。\n3. 住院患者凭真实姓名、病区、床位号及住院号进行精确匹配绑定。\n4. 授权微信仅用于系统安全会话凭证同步与身份识别。',
-    showCancel: false
-  })
+  showProtocolModal.value = true
+}
+
+function agreeAndCloseProtocol() {
+  isAgreed.value = true
+  showProtocolModal.value = false
 }
 </script>
 
@@ -394,5 +436,175 @@ function showProtocol() {
 
 .protocol-link {
   color: #1677ff;
+}
+
+/* ===== 用户与临床服务规范弹窗 ===== */
+.protocol-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(15, 23, 42, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx;
+  box-sizing: border-box;
+  z-index: 999;
+}
+
+.protocol-card {
+  width: 100%;
+  max-width: 640rpx;
+  max-height: 82vh;
+  background: #ffffff;
+  border-radius: 28rpx;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20rpx 56rpx rgba(15, 23, 42, 0.22);
+}
+
+.protocol-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28rpx 28rpx 22rpx;
+  background: linear-gradient(180deg, #eef5ff 0%, #ffffff 100%);
+  border-bottom: 1rpx solid #eef2f6;
+}
+
+.protocol-header-left {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.protocol-badge {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 18rpx;
+  background: linear-gradient(135deg, #2b85ff, #1677ff);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+  flex-shrink: 0;
+  box-shadow: 0 6rpx 14rpx rgba(22, 119, 255, 0.24);
+}
+
+.protocol-title {
+  font-size: 31rpx;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.3;
+}
+
+.protocol-sub {
+  font-size: 21rpx;
+  color: #64748b;
+  margin-top: 4rpx;
+}
+
+.protocol-close {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 26rpx;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 12rpx;
+}
+
+.protocol-body {
+  padding: 20rpx 26rpx;
+  box-sizing: border-box;
+}
+
+.protocol-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  padding: 14rpx 18rpx;
+  background: #f8fafc;
+  border: 1rpx solid #eef2f6;
+  border-radius: 14rpx;
+  margin-bottom: 12rpx;
+}
+
+.protocol-item:last-child {
+  margin-bottom: 0;
+}
+
+.protocol-num {
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 50%;
+  background: #e6f4ff;
+  color: #1677ff;
+  font-size: 22rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 4rpx;
+}
+
+.protocol-item-desc {
+  flex: 1;
+  min-width: 0;
+  font-size: 25rpx;
+  color: #334155;
+  line-height: 1.55;
+  text-align: left;
+}
+
+.protocol-footer {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 20rpx 28rpx 26rpx;
+  border-top: 1rpx solid #f1f5f9;
+  background: #ffffff;
+}
+
+.protocol-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 24rpx;
+  height: 78rpx;
+  line-height: 1;
+  font-size: 27rpx;
+  font-weight: 600;
+  border-radius: 39rpx;
+  white-space: nowrap;
+}
+
+.protocol-btn::after {
+  border: none;
+}
+
+.protocol-btn-cancel {
+  flex: 0.75;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.protocol-btn-agree {
+  flex: 1.65;
+  background: linear-gradient(135deg, #2b85ff, #1677ff);
+  color: #ffffff;
+  box-shadow: 0 6rpx 16rpx rgba(22, 119, 255, 0.25);
 }
 </style>

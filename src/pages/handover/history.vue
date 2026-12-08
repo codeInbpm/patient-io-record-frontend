@@ -1,5 +1,8 @@
 <template>
   <view class="history-container">
+    <!-- 自定义导航栏：标题在 iOS/Android 均完整显示 -->
+    <CustomNavBar title="特殊交接班历史清册" />
+
     <!-- 1. 顶部病区与角色卡片 -->
     <view class="top-header-card">
       <view class="ward-selector-row">
@@ -209,6 +212,7 @@ import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { getHandoverHistoryApi, confirmSpecialHandoverApi } from '../../api/handover'
 import { getWardsApi } from '../../api/ward'
 import { useUserStore } from '../../stores/user'
+import CustomNavBar from '../../components/CustomNavBar.vue'
 
 const userStore = useUserStore()
 

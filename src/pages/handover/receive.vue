@@ -1,5 +1,8 @@
 <template>
   <view class="page">
+    <!-- 自定义导航栏：标题在 iOS/Android 均完整显示 -->
+    <CustomNavBar title="接班确认与签名" />
+
     <!-- ===================== 列表态：选择待接班的班次 ===================== -->
     <block v-if="!current">
       <view class="page-head">
@@ -25,7 +28,7 @@
           @tap="openDetail(item.id)"
         >
           <view class="p-top">
-            <text class="p-title">{{ item.shiftDate }} · {{ item.shiftTypeLabel }}</text>
+            <text class="p-title">{{ item.shiftDate }} · {{ splitShiftLabel(item.shiftTypeLabel).name }}</text>
             <text
               class="p-badge"
               :class="item.status === 'CONFIRMED' ? 'done' : item.canSign ? 'todo' : 'waiting'"
@@ -33,7 +36,13 @@
               {{ item.status === 'CONFIRMED' ? '已确认' : item.canSign ? '待我签名' : '待对方签名' }}
             </text>
           </view>
-          <text class="p-sub">{{ item.wardName || '病区' }}（在院 {{ item.patientCount || 0 }} 人）</text>
+          <view class="p-tags-row">
+            <text class="p-ward-tag">{{ item.wardName || '病区' }}</text>
+            <text class="p-time-tag" v-if="splitShiftLabel(item.shiftTypeLabel).time">
+              {{ splitShiftLabel(item.shiftTypeLabel).time }}
+            </text>
+            <text class="p-count-txt">在院 {{ item.patientCount || 0 }} 人</text>
+          </view>
           <text class="p-sub">
             {{ item.submitByName || '—' }} 提交于 {{ fmtTime(item.submitTime) }}
           </text>
@@ -63,9 +72,9 @@
             <text :class="['rx-chip', pendingPageSize === 20 ? 'active' : '']" @tap="setPendingPageSize(20)">20</text>
           </view>
           <view class="rx-nav-group">
-            <button class="rx-nav-btn" size="mini" :disabled="pendingCurrentPage <= 1" @tap="changePendingPage(-1)">上一页</button>
+            <button class="rx-nav-btn" :disabled="pendingCurrentPage <= 1" @tap="changePendingPage(-1)">上一页</button>
             <text class="rx-indicator">{{ pendingCurrentPage }} / {{ pendingTotalPages }}</text>
-            <button class="rx-nav-btn" size="mini" :disabled="pendingCurrentPage >= pendingTotalPages" @tap="changePendingPage(1)">下一页</button>
+            <button class="rx-nav-btn" :disabled="pendingCurrentPage >= pendingTotalPages" @tap="changePendingPage(1)">下一页</button>
           </view>
         </view>
       </view>
@@ -76,9 +85,14 @@
       <!-- 班次摘要 -->
       <view class="summary-card">
         <view class="s-row">
-          <view>
-            <text class="s-title">{{ current.shiftDate }} · {{ current.shiftTypeLabel }}</text>
-            <text class="s-ward">{{ current.wardName || '病区' }}</text>
+          <view class="s-head-main">
+            <text class="s-title">{{ current.shiftDate }} · {{ splitShiftLabel(current.shiftTypeLabel).name }}</text>
+            <view class="s-ward-wrap">
+              <text class="s-ward">{{ current.wardName || '病区' }}</text>
+              <text class="s-shift-time" v-if="splitShiftLabel(current.shiftTypeLabel).time">
+                {{ splitShiftLabel(current.shiftTypeLabel).time }}
+              </text>
+            </view>
           </view>
           <text class="s-status" :class="current.status === 'CONFIRMED' ? 'ok' : 'wait'">
             {{ current.statusLabel }}
@@ -177,9 +191,9 @@
                 <text :class="['rx-chip', hlPageSize === 20 ? 'active' : '']" @tap="setHlPageSize(20)">20</text>
               </view>
               <view class="rx-nav-group">
-                <button class="rx-nav-btn" size="mini" :disabled="hlCurrentPage <= 1" @tap="changeHlPage(-1)">上一页</button>
+                <button class="rx-nav-btn" :disabled="hlCurrentPage <= 1" @tap="changeHlPage(-1)">上一页</button>
                 <text class="rx-indicator">{{ hlCurrentPage }} / {{ hlTotalPages }}</text>
-                <button class="rx-nav-btn" size="mini" :disabled="hlCurrentPage >= hlTotalPages" @tap="changeHlPage(1)">下一页</button>
+                <button class="rx-nav-btn" :disabled="hlCurrentPage >= hlTotalPages" @tap="changeHlPage(1)">下一页</button>
               </view>
             </view>
           </view>
@@ -306,6 +320,7 @@
 import { ref, computed, getCurrentInstance, nextTick } from 'vue'
 import { onLoad, onReady } from '@dcloudio/uni-app'
 import StateView from '../../components/StateView.vue'
+import CustomNavBar from '../../components/CustomNavBar.vue'
 import { useUserStore } from '../../stores/user'
 import {
   getShiftHandoverPendingApi,
@@ -602,6 +617,15 @@ function exportSignature() {
 /* ---------------- 数据 ---------------- */
 const fmtTime = (s) => (s ? String(s).replace('T', ' ').slice(0, 16) : '—')
 
+const splitShiftLabel = (label) => {
+  const raw = String(label || '').trim()
+  const m = raw.match(/^(.+?)\s*[（(]([^）)]+)[）)]$/)
+  if (m) {
+    return { name: m[1].trim(), time: m[2].trim() }
+  }
+  return { name: raw, time: '' }
+}
+
 const statItems = computed(() => {
   const s = current.value && current.value.stats
   if (!s) return []
@@ -776,16 +800,58 @@ onReady(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16rpx;
 }
 .p-title {
+  flex: 1;
+  min-width: 0;
   font-size: 31rpx;
   font-weight: 700;
   color: #111827;
 }
 .p-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 22rpx;
-  padding: 4rpx 14rpx;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 6rpx 16rpx;
   border-radius: 20rpx;
+}
+.p-tags-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 12rpx;
+}
+.p-ward-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 14rpx;
+  border-radius: 10rpx;
+  background: #eff6ff;
+  border: 1rpx solid #dbeafe;
+  color: #1677ff;
+  font-size: 23rpx;
+  font-weight: 600;
+}
+.p-time-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 12rpx;
+  border-radius: 10rpx;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 22rpx;
+  font-weight: 500;
+}
+.p-count-txt {
+  font-size: 23rpx;
+  color: #64748b;
 }
 .p-badge.todo {
   background: #fff1f0;
@@ -845,26 +911,68 @@ onReady(() => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: 16rpx;
+}
+.s-head-main {
+  flex: 1;
+  min-width: 0;
 }
 .s-title {
-  font-size: 34rpx;
+  display: block;
+  font-size: 33rpx;
   font-weight: 700;
+  line-height: 1.35;
+}
+.s-ward-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 12rpx;
 }
 .s-ward {
-  display: block;
-  margin-top: 8rpx;
+  display: inline-flex;
+  align-items: center;
+  padding: 6rpx 18rpx;
+  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.94);
+  color: #0958d9;
   font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.82);
+  font-weight: 700;
+  line-height: 1.25;
+  box-shadow: 0 2rpx 8rpx rgba(9, 88, 217, 0.18);
+}
+.s-shift-time {
+  display: inline-flex;
+  align-items: center;
+  padding: 6rpx 16rpx;
+  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1rpx solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 .s-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 23rpx;
-  padding: 6rpx 16rpx;
-  border-radius: 20rpx;
-  background: rgba(255, 255, 255, 0.2);
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 8rpx 18rpx;
+  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1rpx solid rgba(255, 255, 255, 0.35);
   color: #ffffff;
 }
 .s-status.ok {
   background: #ffffff;
+  border-color: #ffffff;
   color: #15803d;
   font-weight: 600;
 }
@@ -1320,10 +1428,14 @@ onReady(() => {
   color: #64748b;
 }
 .rx-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 22rpx;
+  line-height: 1.2;
   color: #475569;
   background: #f1f5f9;
-  padding: 6rpx 14rpx;
+  padding: 8rpx 16rpx;
   border-radius: 20rpx;
   font-weight: 500;
 }
@@ -1338,15 +1450,20 @@ onReady(() => {
   gap: 10rpx;
 }
 .rx-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   margin: 0;
-  padding: 0 16rpx;
-  height: 50rpx;
-  line-height: 50rpx;
+  padding: 0 20rpx;
+  height: 52rpx;
+  line-height: 1;
   font-size: 22rpx;
   color: #334155;
   background: #ffffff;
   border: 1rpx solid #e2e8f0;
-  border-radius: 25rpx;
+  border-radius: 26rpx;
+  white-space: nowrap;
 }
 .rx-nav-btn::after {
   border: none;

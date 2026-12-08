@@ -1,5 +1,8 @@
 <template>
   <view class="sheet-page">
+    <!-- 自定义导航栏：标题在 iOS/Android 均完整显示 -->
+    <CustomNavBar title="电子活页交班本" />
+
     <!-- 顶部栏：日期 + 6班次切换 -->
     <view class="top-card">
       <view class="top-row">
@@ -297,6 +300,7 @@
 import { ref, reactive, computed } from 'vue'
 import { onLoad, onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '../../stores/user'
+import CustomNavBar from '../../components/CustomNavBar.vue'
 import {
   getBedHandoverSheetApi,
   addBedHandoverNoteApi,
