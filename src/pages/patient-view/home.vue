@@ -18,6 +18,7 @@
 
     <!-- 已绑定患者端主页 -->
     <view v-else>
+      <SubscribeBanner />
       <view class="patient-card">
         <view class="p-top">
           <text class="p-bed">{{ patient.bedNo }}</text>
@@ -223,6 +224,7 @@ import {
   getMyRejectedCorrectionsApi
 } from '../../api/record'
 import { formatDate, formatTimeOnly } from '../../utils/date'
+import SubscribeBanner from '../../components/SubscribeBanner.vue'
 import { syncRoleTabBar } from '../../utils/tabbar'
 import { queueCount, enqueueRecord, flushQueue, generateClientRequestId } from '../../utils/offline'
 import { confirmIfDuplicate, markRecentSubmit } from '../../utils/dupGuard'

@@ -2,6 +2,7 @@
 import { useUserStore } from './stores/user'
 import { syncRoleTabBar } from './utils/tabbar'
 import { initOfflineSync } from './utils/offline'
+import { syncSubscribeCache } from './utils/subscribe'
 
 export default {
   onLaunch: async function () {
@@ -42,6 +43,7 @@ export default {
   },
   onShow: function () {
     syncRoleTabBar()
+    syncSubscribeCache()
   },
   onHide: function () {}
 }

@@ -160,18 +160,45 @@
         <view class="empty-hint" v-else>尿量监测正常</view>
       </view>
 
-      <!-- 特殊情况 -->
+      <!-- 特殊情况待办列表 -->
       <view class="group-box">
         <view class="group-header">
-          <text class="group-title">特殊情况自由记录</text>
+          <text class="group-title">特殊情况待办清单</text>
+          <text class="todo-counter" v-if="specialTodoList.length > 0">
+            已完成 {{ specialTodoList.filter(t => t.done).length }}/{{ specialTodoList.length }}
+          </text>
         </view>
-        <textarea
-          v-if="canEdit"
-          class="special-textarea"
-          v-model="specialCasesText"
-          placeholder="在此输入交班特别交待、跌倒防范、抢救记录、夜间特殊处置等..."
-        />
-        <text class="locked-text" v-else>{{ specialCasesText || '无特殊情况记录' }}</text>
+
+        <!-- 新增待办输入栏 -->
+        <view class="todo-input-row" v-if="canEdit">
+          <input
+            class="todo-input"
+            v-model="newSpecialTodo"
+            placeholder="输入交班待办事项，如：3床夜间注意防跌倒..."
+            confirm-type="done"
+            @confirm="addSpecialTodo"
+          />
+          <view class="todo-add-btn" @tap="addSpecialTodo">+ 添加</view>
+        </view>
+
+        <!-- 待办事项列表 -->
+        <view class="todo-list" v-if="specialTodoList.length > 0">
+          <view
+            class="todo-item"
+            v-for="(item, idx) in specialTodoList"
+            :key="idx"
+            @tap="canEdit && toggleSpecialTodo(idx)"
+          >
+            <view class="todo-check" :class="{ checked: item.done }">
+              <text class="todo-check-icon" v-if="item.done">✓</text>
+            </view>
+            <text class="todo-text" :class="{ done: item.done }">{{ item.text }}</text>
+            <view class="todo-del" v-if="canEdit" @tap.stop="removeSpecialTodo(idx)">×</view>
+          </view>
+        </view>
+        <view class="empty-hint" v-else>
+          {{ canEdit ? '暂无特殊待办事项，请在上方输入添加' : '无特殊情况记录' }}
+        </view>
       </view>
     </view>
 
@@ -596,7 +623,54 @@ const tempList = ref([])
 const sugarList = ref([])
 const bpList = ref([])
 const urineList = ref([])
-const specialCasesText = ref('')
+const specialTodoList = ref([])
+const newSpecialTodo = ref('')
+
+function parseSpecialCasesToTodos(raw) {
+  if (!raw || typeof raw !== 'string') return []
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      if (/^(☑|\[✓\]|\[x\]|\[X\])\s*/.test(line)) {
+        return { text: line.replace(/^(☑|\[✓\]|\[x\]|\[X\])\s*/, ''), done: true }
+      }
+      if (/^(☐|\[\s?\])\s*/.test(line)) {
+        return { text: line.replace(/^(☐|\[\s?\])\s*/, ''), done: false }
+      }
+      return { text: line, done: false }
+    })
+    .filter((item) => item.text.length > 0)
+}
+
+function serializeTodosToSpecialCases(list) {
+  return (list || [])
+    .filter((item) => item && String(item.text || '').trim().length > 0)
+    .map((item) => `${item.done ? '☑' : '☐'} ${String(item.text).trim()}`)
+    .join('\n')
+}
+
+function addSpecialTodo() {
+  const val = String(newSpecialTodo.value || '').trim()
+  if (!val) {
+    uni.showToast({ title: '请输入待办事项内容', icon: 'none' })
+    return
+  }
+  specialTodoList.value.push({ text: val, done: false })
+  newSpecialTodo.value = ''
+}
+
+function toggleSpecialTodo(idx) {
+  const item = specialTodoList.value[idx]
+  if (item) {
+    item.done = !item.done
+  }
+}
+
+function removeSpecialTodo(idx) {
+  specialTodoList.value.splice(idx, 1)
+}
 
 // 12项管路巡视
 const pipes = reactive({
@@ -865,7 +939,7 @@ const loadData = async () => {
       sugarList.value = JSON.parse(res.bloodSugarJson || '[]')
       bpList.value = JSON.parse(res.bloodPressureJson || '[]')
       urineList.value = JSON.parse(res.urineVolumeJson || '[]')
-      specialCasesText.value = res.specialCases || ''
+      specialTodoList.value = parseSpecialCasesToTodos(res.specialCases || '')
 
       pipes.level1 = JSON.parse(res.pipeLevel1Json || '[]')
       pipes.monitor = JSON.parse(res.pipeMonitorJson || '[]')
@@ -1225,7 +1299,7 @@ const executeSave = async (targetStatus, successorId = null, successorName = '',
       bloodSugarJson: JSON.stringify(sugarList.value),
       bloodPressureJson: JSON.stringify(bpList.value),
       urineVolumeJson: JSON.stringify(urineList.value),
-      specialCases: specialCasesText.value,
+      specialCases: serializeTodosToSpecialCases(specialTodoList.value),
       pipeLevel1Json: JSON.stringify(pipes.level1),
       pipeMonitorJson: JSON.stringify(pipes.monitor),
       pipeMaintFluidJson: JSON.stringify(pipes.maint),
@@ -1746,15 +1820,101 @@ const handleSign = async () => {
   color: #1677ff;
 }
 
-.special-textarea {
-  width: 100%;
-  height: 180rpx;
-  background: #fafafa;
-  border-radius: 8rpx;
-  padding: 16rpx;
-  box-sizing: border-box;
+.todo-counter {
+  font-size: 24rpx;
+  color: #1677ff;
+  font-weight: 500;
+}
+
+.todo-input-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-bottom: 18rpx;
+}
+
+.todo-input {
+  flex: 1;
+  height: 72rpx;
+  background: #f5f7fa;
+  border-radius: 10rpx;
+  padding: 0 20rpx;
   font-size: 26rpx;
-  color: #262626;
+  color: #1f2329;
+}
+
+.todo-add-btn {
+  height: 72rpx;
+  line-height: 72rpx;
+  padding: 0 24rpx;
+  background: #1677ff;
+  color: #ffffff;
+  font-size: 26rpx;
+  font-weight: 500;
+  border-radius: 10rpx;
+  flex-shrink: 0;
+}
+
+.todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  padding: 16rpx 18rpx;
+  background: #f8faff;
+  border: 1rpx solid #e8eef8;
+  border-radius: 12rpx;
+}
+
+.todo-check {
+  width: 36rpx;
+  height: 36rpx;
+  margin-top: 2rpx;
+  border-radius: 8rpx;
+  border: 2rpx solid #1677ff;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.todo-check.checked {
+  background: #1677ff;
+  border-color: #1677ff;
+}
+
+.todo-check-icon {
+  font-size: 24rpx;
+  color: #ffffff;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.todo-text {
+  flex: 1;
+  font-size: 28rpx;
+  line-height: 1.5;
+  color: #1f2329;
+  word-break: break-all;
+}
+
+.todo-text.done {
+  text-decoration: line-through;
+  color: #434c59;
+}
+
+.todo-del {
+  font-size: 34rpx;
+  color: #8c96a5;
+  padding: 0 8rpx;
+  line-height: 1.2;
+  flex-shrink: 0;
 }
 
 .locked-text {

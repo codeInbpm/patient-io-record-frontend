@@ -187,6 +187,7 @@ import { formatDate, formatTimeOnly } from '../../utils/date'
 import { getRecent, pushRecent } from '../../utils/presets'
 import { enqueueRecord, generateClientRequestId } from '../../utils/offline'
 import { confirmIfDuplicate, markRecentSubmit } from '../../utils/dupGuard'
+import { trySilentSubscribe } from '../../utils/subscribe'
 import PatientHeader from '../../components/PatientHeader.vue'
 
 const patientId = ref(null)
@@ -402,6 +403,7 @@ function applyLocalSuccess(payload) {
 }
 
 async function handleSubmit(continueMode) {
+  trySilentSubscribe()
   if (loading.value) return
   if (!validate()) return
   if (admissionDateStr.value && recordDatePart.value < admissionDateStr.value) {

@@ -165,6 +165,7 @@ import { ref, reactive, computed, watch } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { createInfusionApi, uploadInfusionImageApi } from '../../api/infusion'
 import { getPatientDetailApi } from '../../api/patient'
+import { trySilentSubscribe } from '../../utils/subscribe'
 import DrugPicker from '../../components/DrugPicker.vue'
 
 const patientInfo = ref(null)
@@ -306,10 +307,20 @@ const capText = computed(() => (form.capacity ? String(form.capacity) : ''))
 const setCapacity = (v) => {
   const n = Number(v) || 0
   form.capacity = n
-  const solvents = (form.drugs || []).filter((d) => isSolvent(d))
-  const target = solvents.sort((a, b) => drugVolume(b) - drugVolume(a))[0]
-  // 只有用量本身就是 ml 的药才回写，按袋/支计量的不换算，避免把「1 袋」写成「500」
-  if (target && isMlUnit(target)) target.dose = String(n)
+  const drugs = form.drugs || []
+  if (drugs.length > 0 && n > 0) {
+    const solvents = drugs.filter((d) => isSolvent(d) && isMlUnit(d))
+    let target = solvents.sort((a, b) => drugVolume(b) - drugVolume(a))[0]
+    // 若没有大溶媒（如仅有小针剂/未标ml的药），则兜底回填到第一个未填用量的药（单药时直接更新）
+    if (!target) {
+      target = drugs.length === 1
+        ? drugs[0]
+        : drugs.find((d) => !d.dose || String(d.dose).trim() === '')
+    }
+    if (target) {
+      form.drugs = drugs.map((d) => (d === target ? { ...d, dose: String(n) } : d))
+    }
+  }
   autoCalcEndTime()
 }
 
@@ -413,6 +424,7 @@ const previewImg = (img) => {
 }
 
 const handleSubmit = async () => {
+  trySilentSubscribe()
   if (!bagCapacity.value && !(form.capacity > 0)) {
     uni.showToast({ title: '请填这袋的容量（药品用量里填 ml 数）', icon: 'none' })
     return

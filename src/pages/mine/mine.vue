@@ -120,6 +120,14 @@
     <!-- 5. 规范指南与系统信息 -->
     <view class="menu-group">
       <view class="menu-title">系统与说明</view>
+      <view class="menu-item" v-if="userStore.token" @tap="goToSubscribe">
+        <view class="m-icon-box">
+          <AppIcon name="rich-bell" :size="40" />
+        </view>
+        <text class="m-text">消息提醒与静默续期</text>
+        <text class="m-sub m-sub--muted">拔针 / 上班 / 出入量通知</text>
+        <AppIcon name="chevron-right" :size="28" color="#999999" />
+      </view>
       <view class="menu-item" @tap="showHelpModal">
         <view class="m-icon-box">
           <AppIcon name="rich-book" :size="40" />
@@ -448,6 +456,10 @@ function goToDrugLibrary() {
 
 function goToPatientHome() {
   uni.switchTab({ url: '/pages/patient-view/home' })
+}
+
+function goToSubscribe() {
+  uni.navigateTo({ url: '/pages/mine/subscribe' })
 }
 
 function handleUnbind() {

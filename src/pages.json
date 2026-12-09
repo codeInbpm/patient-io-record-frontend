@@ -86,6 +86,13 @@
       }
     },
     {
+      "path": "pages/mine/subscribe",
+      "style": {
+        "navigationBarTitleText": "消息提醒设置",
+        "backgroundColor": "#F5F7FA"
+      }
+    },
+    {
       "path": "pages/infusion/add",
       "style": {
         "navigationBarTitleText": "登记患者补液",

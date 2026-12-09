@@ -80,6 +80,7 @@
 
     <!-- 已登录且已绑定：正式病房工作台 -->
     <template v-else>
+    <SubscribeBanner />
     <!-- 顶部病房选择与病区看板 -->
     <view class="header-card">
       <view class="top-meta">
@@ -1058,6 +1059,7 @@ import { syncRoleTabBar } from '../../utils/tabbar'
 import { queueCount, failedQueueCount, getQueue, discardQueueItem, retryAllFailed, flushQueue } from '../../utils/offline'
 import CustomTabBar from '../../components/CustomTabBar.vue'
 import StateView from '../../components/StateView.vue'
+import SubscribeBanner from '../../components/SubscribeBanner.vue'
 import PatientCreateModal from '../../components/PatientCreateModal.vue'
 import BedTransferModal from '../../components/BedTransferModal.vue'
 import BedTransferConfirmModal from '../../components/BedTransferConfirmModal.vue'

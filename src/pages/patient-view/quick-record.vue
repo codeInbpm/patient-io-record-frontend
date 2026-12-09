@@ -220,6 +220,7 @@ import { getMyBoundPatientApi } from '../../api/patient'
 import { formatDate, formatTimeOnly } from '../../utils/date'
 import { enqueueRecord, generateClientRequestId } from '../../utils/offline'
 import { confirmIfDuplicate, markRecentSubmit } from '../../utils/dupGuard'
+import { trySilentSubscribe } from '../../utils/subscribe'
 import VolumeGuideModal from '../../components/VolumeGuideModal.vue'
 
 const MODES = {
@@ -463,6 +464,7 @@ async function notifySymptom(amount) {
 }
 
 async function handleSave() {
+  trySilentSubscribe()
   if (saving.value) return
   if (!mode.value) {
     uni.showToast({ title: '请先选择记录类型', icon: 'none' })

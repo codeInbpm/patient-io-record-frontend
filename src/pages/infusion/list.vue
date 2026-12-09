@@ -273,7 +273,7 @@
     </view>
 
     <!-- 弹窗一：拔针确认弹窗 -->
-    <view class="modal-mask" v-if="showEndModal" @tap="showEndModal = false">
+    <view class="modal-mask" v-if="showEndModal" @tap.self="showEndModal = false">
       <view class="modal-box" @tap.stop>
         <view class="modal-title">拔针 / 补液结束确认</view>
         <view class="modal-patient-info">
@@ -292,10 +292,14 @@
 
         <view class="modal-form-item">
           <text class="modal-label">拔针情况:</text>
-          <radio-group class="modal-radio-group" @change="(e) => endStatus = e.detail.value">
-            <label class="radio-label"><radio value="COMPLETED" :checked="endStatus === 'COMPLETED'" color="#1677ff" /> 正常滴毕</label>
-            <label class="radio-label"><radio value="STOPPED" :checked="endStatus === 'STOPPED'" color="#1677ff" /> 提前拔针/中断</label>
-          </radio-group>
+          <view class="modal-radio-group">
+            <view class="radio-label" @tap.stop="endStatus = 'COMPLETED'">
+              <radio value="COMPLETED" :checked="endStatus === 'COMPLETED'" color="#1677ff" /> 正常滴毕
+            </view>
+            <view class="radio-label" @tap.stop="endStatus = 'STOPPED'">
+              <radio value="STOPPED" :checked="endStatus === 'STOPPED'" color="#1677ff" /> 提前拔针/中断
+            </view>
+          </view>
         </view>
 
         <!-- 提前拔针/中断：必须选择合规的拔针时间（不可早于扎针开始时间，也不可晚于当前时间） -->
@@ -656,6 +660,7 @@ import { onShow, onHide, onPullDownRefresh } from '@dcloudio/uni-app'
 import { getActiveInfusionsApi, getCompletedInfusionsApi, endInfusionApi, createInfusionApi, uploadInfusionImageApi, addInfusionPatrolApi, getInfusionPatrolsApi } from '../../api/infusion'
 import { getPatientsApi } from '../../api/patient'
 import { useUserStore } from '../../stores/user'
+import { trySilentSubscribe } from '../../utils/subscribe'
 import StateView from '../../components/StateView.vue'
 import DrugPicker from '../../components/DrugPicker.vue'
 import AppIcon from '../../components/common/AppIcon.vue'
@@ -1023,6 +1028,7 @@ const onEndTimeChange = (e) => {
 }
 
 const submitEnd = async () => {
+  trySilentSubscribe()
   if (endStatus.value === 'STOPPED') {
     if (!endDateStr.value || !endTimeStr.value) {
       uni.showToast({ title: '请选择实际拔针时间', icon: 'none' })
@@ -1084,6 +1090,20 @@ const selectAddCapacity = (cap) => {
   isCustomCap.value = false
   addForm.capacity = cap
   calcAddEndTime()
+  syncCapacityToDrugDose(cap)
+}
+
+const syncCapacityToDrugDose = (cap) => {
+  if (!Array.isArray(addForm.drugs) || addForm.drugs.length === 0 || !cap) return
+  const capStr = String(cap)
+  if (addForm.drugs.length === 1) {
+    addForm.drugs = [{ ...addForm.drugs[0], dose: capStr }]
+    return
+  }
+  const emptyIdx = addForm.drugs.findIndex((d) => !d.dose || String(d.dose).trim() === '')
+  if (emptyIdx >= 0) {
+    addForm.drugs = addForm.drugs.map((d, idx) => (idx === emptyIdx ? { ...d, dose: capStr } : d))
+  }
 }
 
 const selectAddUsage = (u) => {
@@ -1139,32 +1159,67 @@ const onAddEndTimeChange = (e) => {
 }
 
 // 拍照上传药袋图片
+const uploadSelectedPaths = async (paths) => {
+  if (!paths || paths.length === 0) return
+  uni.showLoading({ title: '上传药袋中...' })
+  try {
+    for (const tempPath of paths) {
+      const url = await uploadInfusionImageApi(tempPath)
+      const validUrl = (typeof url === 'string') ? url : (url?.fileUrl || '')
+      if (validUrl) {
+        addImages.value.push(validUrl)
+      }
+    }
+  } catch (e) {
+    uni.showToast({ title: '部分图片上传失败', icon: 'none' })
+  } finally {
+    uni.hideLoading()
+  }
+}
+
 const chooseAndUploadImage = () => {
+  const remain = 3 - addImages.value.length
+  if (remain <= 0) return
+
+  // #ifdef MP-WEIXIN
+  if (typeof uni.chooseMedia === 'function') {
+    uni.chooseMedia({
+      count: remain,
+      mediaType: ['image'],
+      sourceType: ['album', 'camera'],
+      sizeType: ['compressed'],
+      success: (res) => {
+        const paths = (res.tempFiles || []).map((f) => f.tempFilePath).filter(Boolean)
+        uploadSelectedPaths(paths)
+      },
+      fail: (err) => {
+        const msg = String(err?.errMsg || '')
+        if (msg.includes('cancel')) return
+        uni.showToast({ title: '选择图片失败: ' + (msg || '请检查相册/相机权限'), icon: 'none' })
+      }
+    })
+    return
+  }
+  // #endif
+
   uni.chooseImage({
-    count: 3 - addImages.value.length,
+    count: remain,
     sizeType: ['compressed'],
     sourceType: ['album', 'camera'],
-    success: async (res) => {
-      uni.showLoading({ title: '上传药袋中...' })
-      try {
-        for (const tempPath of res.tempFilePaths) {
-          const url = await uploadInfusionImageApi(tempPath)
-          const validUrl = (typeof url === 'string') ? url : (url?.fileUrl || '')
-          if (validUrl) {
-            addImages.value.push(validUrl)
-          }
-        }
-      } catch (e) {
-        uni.showToast({ title: '部分图片上传失败', icon: 'none' })
-      } finally {
-        uni.hideLoading()
-      }
+    success: (res) => {
+      uploadSelectedPaths(res.tempFilePaths || [])
+    },
+    fail: (err) => {
+      const msg = String(err?.errMsg || '')
+      if (msg.includes('cancel')) return
+      uni.showToast({ title: '选择图片失败: ' + (msg || '请检查相册/相机权限'), icon: 'none' })
     }
   })
 }
 
 // 提交补液登记
 const submitAddInfusion = async () => {
+  trySilentSubscribe()
   if (inBedPatients.value.length === 0) {
     uni.showToast({ title: '当前病区暂无在床患者', icon: 'none' })
     return

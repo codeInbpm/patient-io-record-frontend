@@ -1,6 +1,6 @@
 {
   "name": "patient-io-record-frontend",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "scripts": {
     "dev:mp-weixin": "uni -p mp-weixin",
     "build:mp-weixin": "uni build -p mp-weixin && node sync-dist.js",
